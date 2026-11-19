@@ -7,9 +7,11 @@ __pycache__/
 # Data and big outputs: each person regenerates them with the scripts
 data/raw/*
 data/features/*
+data/interim/*
 models/*
 !data/raw/.gitkeep
 !data/features/.gitkeep
+!data/interim/.gitkeep
 !models/.gitkeep
 
 # OS / editor

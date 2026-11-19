@@ -12,6 +12,7 @@ python src/download.py        # -> data/raw/favorita_stores_1D.parquet
 
 ## Layout
 - `data/raw/` downloaded data (git-ignored, never edited)
+- `data/interim/` cleaned long table, one row per (series, day) (git-ignored)
 - `data/features/` `<dataset>_features_v0.parquet`, `_v1` (git-ignored)
 - `src/` `split.py`, `metrics.py`, `features.py`, `train.py`, `download.py`
 - `models/` `<dataset>_<model>.joblib` (git-ignored)
