@@ -1,0 +1,11 @@
+# Python 3.10
+pandas
+pyarrow
+numpy
+datasets          # downloads from Hugging Face
+matplotlib
+ipykernel         # lets VS Code run notebooks with this .venv
+scikit-learn
+xgboost
+joblib
+streamlit

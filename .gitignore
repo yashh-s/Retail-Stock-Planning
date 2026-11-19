@@ -1,0 +1,18 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Data and big outputs: each person regenerates them with the scripts
+data/raw/*
+data/features/*
+models/*
+!data/raw/.gitkeep
+!data/features/.gitkeep
+!models/.gitkeep
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
