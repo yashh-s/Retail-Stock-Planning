@@ -9,10 +9,12 @@ data/raw/*
 data/features/*
 data/interim/*
 models/*
+preds/*
 !data/raw/.gitkeep
 !data/features/.gitkeep
 !data/interim/.gitkeep
 !models/.gitkeep
+!preds/.gitkeep
 
 # OS / editor
 .DS_Store
