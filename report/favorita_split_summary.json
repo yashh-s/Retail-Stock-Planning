@@ -15,7 +15,7 @@
     },
     "train": {
       "rows": 2131650,
-      "valid": 1726896
+      "valid": 1703985
     },
     "val": {
       "rows": 266851,
@@ -26,7 +26,7 @@
     "rule0_dec25_jan1": 14211,
     "rule1_before_first_sale": 283155,
     "rule2_store_closed": 123673,
-    "rule3_family_not_recorded": 293870
+    "rule3_family_not_recorded": 326542
   },
   "n_series": 1579,
   "n_series_excluded": 0,

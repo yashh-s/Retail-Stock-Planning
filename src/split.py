@@ -15,13 +15,15 @@ A row is NOT valid (a fake zero, skipped in training and scoring) if:
   0. the date is Dec 25 or Jan 1 (chain-wide closure days)
   1. the date is before the series' first sale in the dev period (store not open / family not yet recorded)
   2. the store sold nothing at all that day (store closed)
-  3. the family sold 0 in every store for 7+ days in a row (family not recorded)
+  3. the family's chain-wide total stays below 10% of its normal level for 7+ days in a row
+     (family not recorded, fully or partly; "normal" = median of its non-zero daily totals in dev data)
 """
 import json
 import sys
 import pandas as pd
 
 MIN_GAP_DAYS = 7          # rule 3: how long a chain-wide family gap must last
+LOW_SHARE = 0.10          # rule 3: gap = chain total below this share of the family's normal level
 
 
 def make_split(df: pd.DataFrame, n_val: int | None = None) -> tuple[pd.DataFrame, dict]:
@@ -59,12 +61,16 @@ def add_valid(df: pd.DataFrame) -> pd.DataFrame:
     store_total = df.groupby(["store_nbr", "date"])["y"].transform("sum")
     rule2 = store_total == 0
 
-    # rule 3: family at 0 in every store for MIN_GAP_DAYS+ consecutive days
+    # rule 3: family's chain-wide total < LOW_SHARE x its normal level for MIN_GAP_DAYS+ days in a row.
+    #         Catches full gaps (total 0) AND partial ones (a few stores still recording a trickle).
     fam = df.groupby(["family", "date"], observed=True)["y"].sum().reset_index().sort_values(["family", "date"])
-    fam["zero"] = fam["y"] == 0
-    run_id = (fam["zero"] != fam.groupby("family", observed=True)["zero"].shift()).cumsum()   # new id each time zero/non-zero flips
-    fam["run_len"] = fam.groupby(run_id)["zero"].transform("size")
-    gap = fam.loc[fam["zero"] & (fam["run_len"] >= MIN_GAP_DAYS), ["family", "date"]]
+    test_start = df.loc[~dev, "date"].min()
+    dev_fam = fam[fam["date"] < test_start]                                              # dev data only
+    normal = dev_fam[dev_fam["y"] > 0].groupby("family", observed=True)["y"].median()
+    fam["low"] = fam["y"] < LOW_SHARE * fam["family"].map(normal).astype(float)
+    run_id = (fam["low"] != fam.groupby("family", observed=True)["low"].shift()).cumsum()  # new id at each flip
+    fam["run_len"] = fam.groupby(run_id)["low"].transform("size")
+    gap = fam.loc[fam["low"] & (fam["run_len"] >= MIN_GAP_DAYS), ["family", "date"]]
     gap_keys = set(zip(gap["family"].astype(str), gap["date"]))
     rule3 = pd.Series([k in gap_keys for k in zip(df["family"].astype(str), df["date"])], index=df.index)
 
