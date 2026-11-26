@@ -1,47 +1,50 @@
 """Turn a raw fev dataset (one row per series, list columns) into a clean long table:
 one row per (series, day), numbers as float32, text as category, contract column names.
 
-Run from the repo root:   python src/prepare.py               # Favorita (default)
-Output:                   data/interim/<short name>_long.parquet
+Run from the repo root:   python src/prepare.py favorita      (default)
+                          python src/prepare.py m5
+Output:                   data/interim/<name>_long.parquet
+
+Series may have different lengths (M5 series start at their first sale); each keeps its own days.
 """
 import sys
 import numpy as np
 import pandas as pd
-
-# Which raw column is the target (sales in units) in each dataset
-TARGET = {"favorita_stores_1D": "sales", "m5_1D": "target"}
-SHORT = {"favorita_stores_1D": "favorita", "m5_1D": "m5"}
+import config
 
 
 def prepare(name: str) -> pd.DataFrame:
-    df = pd.read_parquet(f"data/raw/{name}.parquet")
+    cfg = config.get(name)
+    df = pd.read_parquet(f"data/raw/{cfg['raw']}.parquet")
 
-    # 1. Explode: every column whose cells hold a list unrolls into one row per day
+    # 1. Explode: list columns (one value per day) are glued end to end; single-value columns
+    #    are repeated once per day of their series. Same result as df.explode, far less memory.
     list_cols = [c for c in df.columns if isinstance(df[c].iloc[0], np.ndarray)]
-    long = df.explode(list_cols, ignore_index=True)
-
-    # 2. Numbers -> float32 (dates and text lists are left alone)
+    n_days = df[list_cols[0]].map(len).to_numpy()
+    long = pd.DataFrame({c: np.repeat(df[c].to_numpy(), n_days) for c in df.columns if c not in list_cols})
     for c in list_cols:
-        if c == "timestamp":
-            continue
-        converted = pd.to_numeric(long[c], errors="coerce")      # text -> NaN
-        if converted.notna().sum() == long[c].notna().sum():     # all values were numbers
-            long[c] = converted.astype("float32")
+        long[c] = np.concatenate(df[c].to_numpy())
 
-    # 3. Text -> category (small lookup table instead of repeated strings)
+    # 2. Types: dates as datetime, numbers as float32, true/false stays bool, text lists stay text
+    long["timestamp"] = pd.to_datetime(long["timestamp"]).astype("datetime64[ns]")
+    for c in list_cols:
+        if c != "timestamp" and long[c].dtype.kind in "iuf":
+            long[c] = long[c].astype("float32")
+
+    # 3. Single-value text -> category (small lookup table instead of repeated strings)
     for c in long.columns:
         if long[c].dtype == object and c not in list_cols:
             long[c] = long[c].astype("category")
-    long["id"] = long["id"].astype("category")
 
-    # 4. Contract names
-    return long.rename(columns={"id": "series_id", "timestamp": "date", TARGET[name]: "y"})
+    # 4. Contract names, list columns in their raw order
+    long = long[["id"] + list_cols + [c for c in long.columns if c not in list_cols and c != "id"]]
+    return long.rename(columns={"id": "series_id", "timestamp": "date", cfg["target"]: "y"})
 
 
 if __name__ == "__main__":
-    name = sys.argv[1] if len(sys.argv) > 1 else "favorita_stores_1D"
+    name = config.get(sys.argv[1] if len(sys.argv) > 1 else "favorita")["name"]
     long = prepare(name)
-    out = f"data/interim/{SHORT[name]}_long.parquet"
+    out = f"data/interim/{name}_long.parquet"
     long.to_parquet(out, index=False)
     print(long.shape, f"{long.memory_usage(deep=True).sum() / 1e9:.2f} GB ->", out)
     print(long.dtypes.to_string())

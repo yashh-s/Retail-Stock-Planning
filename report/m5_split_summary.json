@@ -1,0 +1,40 @@
+{
+  "T": 1969,
+  "n_test": 197,
+  "n_val": 197,
+  "train_start": "2011-01-29",
+  "train_end": "2015-05-22",
+  "val_start": "2015-05-23",
+  "val_end": "2015-12-05",
+  "test_start": "2015-12-06",
+  "test_end": "2016-06-19",
+  "rows_by_split": {
+    "test": {
+      "rows": 590853,
+      "valid": 561467
+    },
+    "train": {
+      "rows": 3601867,
+      "valid": 3291037
+    },
+    "val": {
+      "rows": 589062,
+      "valid": 543761
+    }
+  },
+  "invalid_by_rule": {
+    "rule0_closed_day": 12499,
+    "rule1_before_first_sale": 0,
+    "rule2_store_closed": 12010,
+    "rule3_chain_gap": 372939
+  },
+  "n_series": 3000,
+  "n_series_excluded": 5,
+  "excluded_series": [
+    "FOODS_2_209_CA_1",
+    "FOODS_2_209_CA_2",
+    "FOODS_2_209_CA_3",
+    "FOODS_2_209_TX_3",
+    "HOUSEHOLD_1_386_WI_1"
+  ]
+}

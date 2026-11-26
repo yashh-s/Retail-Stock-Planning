@@ -23,10 +23,10 @@
     }
   },
   "invalid_by_rule": {
-    "rule0_dec25_jan1": 14211,
+    "rule0_closed_day": 14211,
     "rule1_before_first_sale": 283155,
     "rule2_store_closed": 123673,
-    "rule3_family_not_recorded": 326542
+    "rule3_chain_gap": 324588
   },
   "n_series": 1579,
   "n_series_excluded": 0,
