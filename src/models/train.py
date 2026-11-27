@@ -122,7 +122,9 @@ def update_results(path, row):
     new = pd.DataFrame([row])
     if path.exists():
         old = pd.read_csv(path)
-        new = pd.concat([old[old["model"] != row["model"]], new], ignore_index=True)
+        # Drop empty frames and all-NA columns first: concat of those raises a FutureWarning
+        parts = [d.dropna(axis=1, how="all") for d in (old[old["model"] != row["model"]], new)]
+        new = pd.concat([d for d in parts if len(d)], ignore_index=True)
     new.to_csv(path, index=False)
 
 

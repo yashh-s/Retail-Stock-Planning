@@ -25,8 +25,10 @@ def build_rf(params, n_jobs):
 
 
 REGISTRY = {
+    # The first full run (Nov 27) had its best at the smallest min_samples_leaf, 20,
+    # so smaller leaves (5, 10) were added to the grid.
     "rf": {"encoding": "codes", "pca": False, "depends_on": None, "build": build_rf,
-           "grid": {"max_features": [0.5, 1.0], "min_samples_leaf": [20, 100]}},
+           "grid": {"max_features": [0.5, 1.0], "min_samples_leaf": [5, 10, 20, 100]}},
     "pca_rf": {"encoding": "codes", "pca": True, "depends_on": "rf", "build": build_rf,
                "grid": {"K": [2, 3, 5, 9]}},
 }
