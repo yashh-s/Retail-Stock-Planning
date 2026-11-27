@@ -17,17 +17,23 @@ Output (<prefix> from config.py; with --quick every file name gets a "_quick" su
   report/bench/<prefix>_results.csv           one row per model (best by headline WAPE); a rerun replaces its rows
 Names:   with --encoding different from the model's registry default, the model is called <name>_<encoding>
          (e.g. rf_onehot) in every output, so an ablation never overwrites the default run.
-  report/bench/<prefix>_<model>_importance.csv  feature_importances_ of the best model
+  report/bench/<prefix>_<model>_importance.csv  feature_importances_ of the best model (if it has them)
   preds/<prefix>_<model>_val.parquet          all valid val rows (+ in_baseline flag)
   models/<prefix>_<model>.joblib              estimator, PCA transformer, encoding, features, params
 
 Time columns: fit_s = estimator fit (+ PCA fit and train transform); predict_s = val transform + predict.
-Encoding of the table itself (features.model_input) is not timed.
+Encoding of the table itself (features.model_input) is not timed. For models with a fit hook (hgb, xgb),
+fit_s includes choosing the number of trees on val (hgb: the full fit, staged scoring and the refit).
+best_iter = number of trees kept (hgb, xgb); device = where the model really ran.
+
+If a model fails, its traceback is printed and the run goes on with the next model (models that
+depend on it are skipped); the script then exits with code 1.
 """
 import argparse
 import json
 import sys
 import time
+import traceback
 from pathlib import Path
 import joblib
 import numpy as np
@@ -49,7 +55,7 @@ NSC_RATIOS = {"NSC_1to1": (1, 1), "NSC_3to1": (3, 1), "NSC_9to1": (9, 1)}
 METRIC_COLS = ["WAPE", "MAE", "RMSE", "NSC_1to1", "NSC_3to1", "NSC_9to1", "WAPE_all"]
 LOG_COLS = (["run_id", "timestamp", "dataset", "model", "encoding", "K", "params"] + METRIC_COLS +
             ["fit_s", "predict_s", "n_train_rows", "n_features", "rows_headline", "rows_val", "quick",
-             "n_leaves", "tree_depth"])
+             "n_leaves", "tree_depth", "best_iter", "device"])
 
 
 # ---------- data ----------
@@ -174,6 +180,81 @@ def fit_pred(spec, est_params, Xtr, ytr, Xva, n_jobs):
     return est, yhat, fit_s, time.time() - t
 
 
+def fit_model(name, spec, enc, tag, base, feat, train, val, y_tr, y_va, head, args,
+              run_id, log_path, res_path, prefix, sfx, run_rows, progress):
+    """Fit every grid point of one model, pick the best, save it. Returns the picked fit."""
+    cache = None                                      # non-PCA models encode the table once
+    cands = []                                        # fits that could still be picked (see pick_best)
+    for point in grid_points(spec["grid"]):
+        params = {**base, **point}
+        K = params.get("K") if spec["pca"] else None
+        est_params = {k: v for k, v in params.items() if k != "K"}
+        if cache is None or spec["pca"]:
+            cache = prepare(spec, enc, feat, train, val, K)
+        Xtr, Xva, pca, pca_s = cache
+        if spec.get("fit"):                           # hgb, xgb: the hook also chooses the number of trees
+            t = time.time()
+            est, yhat, extra = spec["fit"](est_params, Xtr, y_tr, Xva, y_va, head, args.n_jobs)
+            extra = dict(extra)
+            pred_s = extra.pop("predict_s", 0.0)
+            fit_s = time.time() - t - pred_s
+            yhat = np.clip(yhat, 0, None)             # sales are never negative
+        else:
+            est, yhat, fit_s, pred_s = fit_pred(spec, est_params, Xtr, y_tr, Xva, args.n_jobs)
+            extra = {}
+        m = evaluate(y_va, yhat, head)
+        row = {"run_id": run_id, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "dataset": args.dataset,
+               "model": tag, "encoding": enc, "K": K, "params": json.dumps(params, sort_keys=True), **m,
+               "fit_s": round(fit_s + pca_s, 2), "predict_s": round(pred_s, 2),
+               "n_train_rows": len(train), "n_features": Xtr.shape[1], "rows_headline": int(head.sum()),
+               "rows_val": len(val), "quick": args.quick,
+               "n_leaves": est.get_n_leaves() if hasattr(est, "get_n_leaves") else None,
+               "tree_depth": est.get_depth() if hasattr(est, "get_depth") else None,
+               "best_iter": None, "device": "cpu", **extra}
+        append_log(log_path, row)                     # written now, so a crash loses nothing
+        run_rows.append(row)
+        progress["done"] += 1
+        progress["spent"] += fit_s + pca_s + pred_s
+        done, n_fits = progress["done"], progress["n_fits"]
+        eta = f", about {progress['spent'] / done * (n_fits - done) / 60:.1f} min left" if done < n_fits else ""
+        trees = f" trees {row['best_iter']}" if row["best_iter"] is not None else ""
+        print(f"[{done}/{n_fits}] {tag} {json.dumps(params, sort_keys=True)}: WAPE {m['WAPE']:.4f} "
+              f"NSC3:1 {m['NSC_3to1']:.4f}{trees} | {row['device']} fit {row['fit_s']:.0f}s predict {pred_s:.0f}s{eta}")
+        cands.append({"WAPE": m["WAPE"], "row": row, "params": params, "est": est, "pca": pca,
+                      "yhat": yhat, "cols": list(Xtr.columns), "enc": enc, "K": K})
+        # Keep only fits that can still be picked (the lowest WAPE only goes down), to save memory
+        limit = min(c["WAPE"] for c in cands) * (1 + (spec.get("pick_tol") or 0))
+        cands = [c for c in cands if c["WAPE"] <= limit]
+        del est, yhat
+
+    b, lowest = pick_best(cands, spec)
+    if b is not lowest:
+        print(f"pick {tag} (within {spec['pick_tol']:.0%} of the best, simplest): {describe(b)}\n"
+              f"     lowest WAPE was                      {describe(lowest)}")
+    cands = None
+
+    # Save the best fit of this model
+    pred = val[["series_id", "date", "y"]].assign(
+        yhat=b["yhat"], q=b["yhat"], model=tag, split="val", valid=val["valid"].to_numpy(), in_baseline=head)
+    pred.to_parquet(PREDS_DIR / f"{prefix}_{tag}_val{sfx}.parquet", index=False)
+    mp = MODELS_DIR / f"{prefix}_{tag}{sfx}.joblib"
+    joblib.dump({"model": tag, "estimator": b["est"], "pca": b["pca"], "encoding": b["enc"],
+                 "features": feat, "columns": b["cols"], "params": b["params"], "K": b["K"],
+                 "best_iter": b["row"]["best_iter"], "dataset": args.dataset,
+                 "random_state": config.RANDOM_STATE}, mp, compress=3)
+    if hasattr(b["est"], "feature_importances_"):
+        pd.DataFrame({"feature": b["cols"], "importance": b["est"].feature_importances_}
+                     ).sort_values("importance", ascending=False
+                                   ).to_csv(config.OUT_DIR / f"{prefix}_{tag}_importance{sfx}.csv", index=False)
+        imp = "importance"
+    else:
+        imp = "no importance file (the estimator has no feature_importances_)"
+    update_results(res_path, {**b["row"], "model_size_mb": round(mp.stat().st_size / 1e6, 1)})
+    print(f"saved {tag}: preds, {mp.name} ({mp.stat().st_size / 1e6:.0f} MB), {imp}, results row")
+    b["est"] = None                                   # free memory before the next model
+    return b
+
+
 def main(argv=None):
     global PCA_COLS
     ap = argparse.ArgumentParser()
@@ -221,9 +302,10 @@ def main(argv=None):
             if got != exp[k]:
                 print(f"WARNING: {k} rows {got:,}, expected {exp[k]:,}")
 
-    n_fits = sum(len(grid_points(REGISTRY[m]["grid"])) for m in order)
-    done, spent = 0, 0.0
-    # Table order follows the registry (rf, ctrl_rf, pca_rf, dt)
+    # Shared with fit_model for the progress line and the time estimate
+    progress = {"done": 0, "spent": 0.0, "n_fits": sum(len(grid_points(REGISTRY[m]["grid"])) for m in order)}
+    failed = []                                       # tags of models that failed or were skipped
+    # Table order follows the registry (rf, ctrl_rf, pca_rf, dt, ada, hgb, xgb)
     tags = [run_name(m, args.encoding or REGISTRY[m]["encoding"]) for m in sorted(order, key=list(REGISTRY).index)]
     best, run_rows = {}, []                           # best[model] = dict; run_rows = every fit of this run
 
@@ -231,70 +313,31 @@ def main(argv=None):
         spec = REGISTRY[name]
         enc = args.encoding or spec["encoding"]
         tag = run_name(name, enc)                     # name used in every output
+        dep = run_name(spec["depends_on"], enc) if spec["depends_on"] else None
+        if dep in failed:
+            print(f"SKIP {tag}: it depends on {dep}, which failed")
+            failed.append(tag)
+            progress["n_fits"] -= len(grid_points(spec["grid"]))
+            continue
         base = inherited_params(spec["depends_on"], enc, best, log_path) if spec["depends_on"] else {}
-        cache = None                                  # non-PCA models encode the table once
-        cands = []                                    # fits that could still be picked (see pick_best)
-        for point in grid_points(spec["grid"]):
-            params = {**base, **point}
-            K = params.get("K") if spec["pca"] else None
-            est_params = {k: v for k, v in params.items() if k != "K"}
-            if cache is None or spec["pca"]:
-                cache = prepare(spec, enc, feat, train, val, K)
-            Xtr, Xva, pca, pca_s = cache
-            est, yhat, fit_s, pred_s = fit_pred(spec, est_params, Xtr, y_tr, Xva, args.n_jobs)
-            m = evaluate(y_va, yhat, head)
-            row = {"run_id": run_id, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "dataset": args.dataset,
-                   "model": tag, "encoding": enc, "K": K, "params": json.dumps(params, sort_keys=True), **m,
-                   "fit_s": round(fit_s + pca_s, 2), "predict_s": round(pred_s, 2),
-                   "n_train_rows": len(train), "n_features": Xtr.shape[1], "rows_headline": int(head.sum()),
-                   "rows_val": len(val), "quick": args.quick,
-                   "n_leaves": est.get_n_leaves() if hasattr(est, "get_n_leaves") else None,
-                   "tree_depth": est.get_depth() if hasattr(est, "get_depth") else None}
-            append_log(log_path, row)                 # written now, so a crash loses nothing
-            run_rows.append(row)
-            done += 1
-            spent += fit_s + pca_s + pred_s
-            eta = f", about {spent / done * (n_fits - done) / 60:.1f} min left" if done < n_fits else ""
-            print(f"[{done}/{n_fits}] {tag} {json.dumps(params, sort_keys=True)}: WAPE {m['WAPE']:.4f} "
-                  f"NSC3:1 {m['NSC_3to1']:.4f} | fit {row['fit_s']:.0f}s predict {pred_s:.0f}s{eta}")
-            cands.append({"WAPE": m["WAPE"], "row": row, "params": params, "est": est, "pca": pca,
-                          "yhat": yhat, "cols": list(Xtr.columns), "enc": enc, "K": K})
-            # Keep only fits that can still be picked (the lowest WAPE only goes down), to save memory
-            limit = min(c["WAPE"] for c in cands) * (1 + (spec.get("pick_tol") or 0))
-            cands = [c for c in cands if c["WAPE"] <= limit]
-            del est, yhat
-
-        b, lowest = pick_best(cands, spec)
-        if b is not lowest:
-            print(f"pick {tag} (within {spec['pick_tol']:.0%} of the best, simplest): {describe(b)}\n"
-                  f"     lowest WAPE was                      {describe(lowest)}")
-        best[tag] = b
-        cands = None
-
-        # Save the best fit of this model
-        pred = val[["series_id", "date", "y"]].assign(
-            yhat=b["yhat"], q=b["yhat"], model=tag, split="val", valid=val["valid"].to_numpy(), in_baseline=head)
-        pred.to_parquet(PREDS_DIR / f"{prefix}_{tag}_val{sfx}.parquet", index=False)
-        mp = MODELS_DIR / f"{prefix}_{tag}{sfx}.joblib"
-        joblib.dump({"model": tag, "estimator": b["est"], "pca": b["pca"], "encoding": b["enc"],
-                     "features": feat, "columns": b["cols"], "params": b["params"], "K": b["K"],
-                     "dataset": args.dataset, "random_state": config.RANDOM_STATE}, mp, compress=3)
-        pd.DataFrame({"feature": b["cols"], "importance": b["est"].feature_importances_}
-                     ).sort_values("importance", ascending=False
-                                   ).to_csv(config.OUT_DIR / f"{prefix}_{tag}_importance{sfx}.csv", index=False)
-        update_results(res_path, {**b["row"], "device": "cpu", "model_size_mb": round(mp.stat().st_size / 1e6, 1)})
-        print(f"saved {tag}: preds, {mp.name} ({mp.stat().st_size / 1e6:.0f} MB), importance, results row")
-        b["est"] = None                                # free memory before the next model
+        try:
+            best[tag] = fit_model(name, spec, enc, tag, base, feat, train, val, y_tr, y_va, head, args,
+                                  run_id, log_path, res_path, prefix, sfx, run_rows, progress)
+        except Exception:
+            traceback.print_exc()
+            print(f"FAILED {tag}: going on with the next model")
+            failed.append(tag)
 
     # Summary table
-    cols = ["model", "K", "WAPE", "MAE", "RMSE", "NSC_1to1", "NSC_3to1", "NSC_9to1", "WAPE_all"]
+    cols = ["model", "K", "WAPE", "MAE", "RMSE", "NSC_1to1", "NSC_3to1", "NSC_9to1", "WAPE_all",
+            "best_iter", "device", "fit_s", "predict_s"]
     parts = []
     scores = config.ROOT / "report" / f"{prefix}_scores.csv"
     if scores.exists() and not args.quick:
         bl = pd.read_csv(scores)
         bl = bl[bl["split"] == "val"].rename(columns={"NSC": "NSC_3to1"})
         parts.append(bl.assign(K=np.nan, model="baseline " + bl["model"]))
-    for tag in tags:
+    for tag in [t for t in tags if t in best]:       # failed / skipped models have no row
         if best[tag]["K"] is not None:                 # K=9 (no reduction) next to plain rf, same other params
             k9 = [r for r in run_rows if r["model"] == tag and r["K"] == len(PCA_COLS)]
             if k9 and k9[0] is not best[tag]["row"]:
@@ -302,11 +345,20 @@ def main(argv=None):
         parts.append(pd.DataFrame([best[tag]["row"]]))
     # Drop empty frames and all-NA columns first: concat of those raises a FutureWarning
     parts = [d.dropna(axis=1, how="all") for d in parts]
-    table = pd.concat([d for d in parts if len(d)], ignore_index=True).reindex(columns=cols)
-    print("\nVal, headline rows (q = yhat). Baseline NSC is 3:1.")
-    print(table.to_string(index=False, float_format=lambda v: f"{v:.4f}", na_rep="-"))
+    parts = [d for d in parts if len(d)]
+    if parts:
+        table = pd.concat(parts, ignore_index=True).reindex(columns=cols)
+        # A count and two times: show them as such, "-" when empty
+        table["best_iter"] = table["best_iter"].map(lambda v: "-" if pd.isna(v) else str(int(v)))
+        for c in ["fit_s", "predict_s"]:
+            table[c] = table[c].map(lambda v: "-" if pd.isna(v) else f"{v:.1f}")
+        print("\nVal, headline rows (q = yhat). Baseline NSC is 3:1. fit_s / predict_s in seconds.")
+        print(table.to_string(index=False, float_format=lambda v: f"{v:.4f}", na_rep="-"))
     if args.quick:
         print("\nQUICK RUN: these numbers are not reportable.")
+    if failed:
+        print(f"\nFAILED or SKIPPED: {', '.join(failed)}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

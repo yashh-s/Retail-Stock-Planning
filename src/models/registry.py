@@ -17,11 +17,20 @@ Entry fields:
   pick_tol    (optional) None: the fit with the lowest headline WAPE is the best. A number, e.g.
               0.01: among fits within that relative distance of the lowest WAPE, take the simplest
   simple_key  (needed with pick_tol) function params -> sort key; the smallest key is the simplest
+  fit         (optional) hook fit(params, Xtr, ytr, Xva, yva, head, n_jobs) -> (estimator, yhat, extra)
+              for models that need the val rows while fitting (number of trees). head = headline
+              mask on the val rows. extra: "best_iter" (number of trees kept), "device" (used),
+              "predict_s" (time of the final val prediction). Without it: build(...).fit + predict.
 """
+import json
+import time
+import warnings
 from itertools import product
-from sklearn.ensemble import RandomForestRegressor
+import numpy as np
+from sklearn.ensemble import AdaBoostRegressor, HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.tree import DecisionTreeRegressor
 import config
+import metrics                            # Team A (src/ is on sys.path via config)
 
 
 def build_rf(params, n_jobs):
@@ -34,7 +43,78 @@ def build_dt(params, n_jobs):
     return DecisionTreeRegressor(criterion="squared_error", random_state=config.RANDOM_STATE, **params)
 
 
-# Table order = registry order (rf, ctrl_rf, pca_rf, dt)
+def build_ada(params, n_jobs):
+    p = dict(params)
+    tree = DecisionTreeRegressor(max_depth=p.pop("max_depth"), min_samples_leaf=100)
+    # AdaBoost passes its random_state on to each tree
+    return AdaBoostRegressor(estimator=tree, n_estimators=50, loss="linear",
+                             random_state=config.RANDOM_STATE, **p)
+
+
+def build_hgb(params, n_jobs, max_iter=1000):
+    # n_jobs is not used: HistGB uses all cores (OpenMP)
+    return HistGradientBoostingRegressor(learning_rate=0.1, max_iter=max_iter, early_stopping=False,
+                                         min_samples_leaf=100, categorical_features="from_dtype",
+                                         random_state=config.RANDOM_STATE, **params)
+
+
+def fit_hgb(params, Xtr, ytr, Xva, yva, head, n_jobs):
+    """Fit 1000 trees, pick the number of trees with the lowest headline WAPE (staged_predict),
+    then refit with exactly that many, so the saved model is the one that was scored."""
+    full = build_hgb(params, n_jobs).fit(Xtr, ytr)
+    Xh, yh = Xva[head], yva[head]
+    wapes = [metrics.wape(yh, np.clip(p, 0, None)) for p in full.staged_predict(Xh)]
+    best_iter = int(np.argmin(wapes)) + 1
+    del full
+    # Same random_state and no early stopping: the refit grows the same first best_iter trees
+    est = build_hgb(params, n_jobs, max_iter=best_iter).fit(Xtr, ytr)
+    t = time.time()
+    yhat = est.predict(Xva)
+    return est, yhat, {"best_iter": best_iter, "device": "cpu", "predict_s": time.time() - t}
+
+
+def xgb_used_device(est):
+    # XGBoost silently falls back to CPU when no GPU is visible; ask the booster what it used
+    return json.loads(est.get_booster().save_config())["learner"]["generic_param"]["device"]
+
+
+_XGB_DEVICE = None
+
+
+def xgb_device():
+    """'cuda' if a tiny XGBoost fit really runs on the GPU, else 'cpu'. Checked once per run."""
+    global _XGB_DEVICE
+    if _XGB_DEVICE is None:
+        _XGB_DEVICE = "cpu"
+        try:
+            import xgboost as xgb
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                m = xgb.XGBRegressor(n_estimators=2, tree_method="hist", device="cuda",
+                                     random_state=config.RANDOM_STATE).fit(np.zeros((32, 2)), np.arange(32.0))
+            if xgb_used_device(m).startswith("cuda"):
+                _XGB_DEVICE = "cuda"
+        except Exception:
+            pass
+        print(f"xgb device: {_XGB_DEVICE}")
+    return _XGB_DEVICE
+
+
+def fit_xgb(params, Xtr, ytr, Xva, yva, head, n_jobs):
+    """Up to 3000 trees, early stopping (100 rounds, MAE) on the val headline rows."""
+    import xgboost as xgb
+    est = xgb.XGBRegressor(learning_rate=0.1, n_estimators=3000, early_stopping_rounds=100, eval_metric="mae",
+                           min_child_weight=100, subsample=0.8, colsample_bytree=0.8, reg_lambda=1,
+                           enable_categorical=True, tree_method="hist", random_state=config.RANDOM_STATE,
+                           n_jobs=n_jobs if n_jobs > 0 else None, device=xgb_device(), **params)
+    est.fit(Xtr, ytr, eval_set=[(Xva[head], yva[head])], verbose=False)
+    t = time.time()
+    yhat = est.predict(Xva, iteration_range=(0, est.best_iteration + 1))
+    return est, yhat, {"best_iter": est.best_iteration + 1, "device": xgb_used_device(est),
+                       "predict_s": time.time() - t}
+
+
+# Table order = registry order (rf, ctrl_rf, pca_rf, dt, ada, hgb, xgb)
 REGISTRY = {
     # The first full run (Nov 27) had its best at the smallest min_samples_leaf, 20,
     # so smaller leaves (5, 10) were added to the grid.
@@ -56,6 +136,13 @@ REGISTRY = {
     # The first run's best was at the largest min_samples_leaf, 100, so larger leaves (200, 500) were added.
     "dt": {"encoding": "codes", "pca": False, "depends_on": None, "build": build_dt,
            "grid": {"max_depth": [8, 14, None], "min_samples_leaf": [20, 100, 200, 500]}},
+    "ada": {"encoding": "codes", "pca": False, "depends_on": None, "build": build_ada,
+            "grid": {"max_depth": [6, 10], "learning_rate": [0.1, 0.5, 1.0]}},
+    # hgb and xgb read pandas categories directly; the number of trees is chosen on the val headline rows
+    "hgb": {"encoding": "category", "pca": False, "depends_on": None, "build": build_hgb, "fit": fit_hgb,
+            "grid": {"loss": ["squared_error", "absolute_error"], "max_leaf_nodes": [31, 63]}},
+    "xgb": {"encoding": "category", "pca": False, "depends_on": None, "build": None, "fit": fit_xgb,
+            "grid": {"objective": ["reg:squarederror", "reg:absoluteerror"], "max_depth": [6, 8]}},
 }
 
 
