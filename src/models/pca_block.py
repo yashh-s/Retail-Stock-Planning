@@ -31,30 +31,42 @@ def _log1p_checked(Z):
     return np.log1p(Z)
 
 
-def make_block_pipeline(n_components=None, log1p=True):
-    """impute (train median) -> log1p -> standardise -> PCA."""
+def make_block_pipeline(n_components=None, log1p=True, rotate=True):
+    """impute (train median) -> log1p -> standardise -> PCA (PCA step left out when rotate=False)."""
     # Series sizes differ by orders of magnitude; without a log, PC1 mostly measures series size
     log_step = FunctionTransformer(_log1p_checked) if log1p else "passthrough"
-    return Pipeline([
+    steps = [
         ("impute", SimpleImputer(strategy="median", keep_empty_features=True)),   # fill NaN with the TRAIN median
         ("log1p", log_step),
         ("scale", StandardScaler()),
-        ("pca", PCA(n_components=n_components, svd_solver="full", random_state=RANDOM_STATE)),
-    ])
+    ]
+    if rotate:
+        steps.append(("pca", PCA(n_components=n_components, svd_solver="full", random_state=RANDOM_STATE)))
+    return Pipeline(steps)
 
 
 class PCAFeatures(BaseEstimator, TransformerMixin):
-    """Replace pca_cols by pc_1..pc_K and add block_missing_count; keep all other columns."""
+    """Replace pca_cols by pc_1..pc_K and add block_missing_count; keep all other columns.
 
-    def __init__(self, pca_cols, n_components=None, log1p=True):
+    rotate=False is the control: same imputation, log1p and standardisation, but no PCA.
+    The columns become z_<col> (standardised values; n_components is ignored). Comparing it with
+    the PCA version separates the cost of imputation from the cost of rotation.
+    """
+
+    def __init__(self, pca_cols, n_components=None, log1p=True, rotate=True):
         self.pca_cols = pca_cols
         self.n_components = n_components
         self.log1p = log1p
+        self.rotate = rotate
 
     def fit(self, X, y=None):
         # The caller passes TRAIN rows only, so medians, scaling and components never see val/test
-        self.pipe_ = make_block_pipeline(self.n_components, self.log1p)
+        self.pipe_ = make_block_pipeline(self.n_components, self.log1p, self.rotate)
         self.pipe_.fit(X[list(self.pca_cols)])
+        if not self.rotate:
+            self.pc_names_ = [f"z_{c}" for c in self.pca_cols]
+            self.explained_variance_ratio_ = self.loadings_ = None
+            return self
         pca = self.pipe_.named_steps["pca"]
         self.pc_names_ = [f"pc_{i + 1}" for i in range(pca.n_components_)]
         self.explained_variance_ratio_ = pca.explained_variance_ratio_
@@ -129,4 +141,15 @@ if __name__ == "__main__":
         raise AssertionError("negative value was not caught")
     except ValueError as e:
         print("negative check OK:", str(e)[:60], "...")
+    # Control (rotate=False): z_<col> = standardised block, same missing count, nothing else changes
+    fz = PCAFeatures(cols, rotate=False).fit(train)
+    oz = fz.transform(new)
+    assert list(oz.columns) == ["dow", "store", "other"] + [f"z_{c}" for c in cols] + ["block_missing_count"], oz.columns
+    assert oz["store"].dtype == X["store"].dtype and oz.index.equals(new.index)
+    Zc = fz.pipe_.transform(new[cols])
+    assert np.allclose(oz[[f"z_{c}" for c in cols]].to_numpy(float), Zc, atol=1e-5)
+    assert abs(Zc.mean()) < 0.5 and all(oz[f"z_{c}"].dtype == np.float32 for c in cols)
+    assert (oz["block_missing_count"] == new[cols].isna().sum(axis=1)).all()
+    assert "pca" not in fz.pipe_.named_steps
+    print("rotate=False control OK")
     print("self-test passed")
