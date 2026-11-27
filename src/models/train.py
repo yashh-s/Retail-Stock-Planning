@@ -300,7 +300,9 @@ def main(argv=None):
             if k9 and k9[0] is not best[tag]["row"]:
                 parts.append(pd.DataFrame(k9).assign(model=tag + " (K=%d)" % len(PCA_COLS)))
         parts.append(pd.DataFrame([best[tag]["row"]]))
-    table = pd.concat(parts, ignore_index=True).reindex(columns=cols)
+    # Drop empty frames and all-NA columns first: concat of those raises a FutureWarning
+    parts = [d.dropna(axis=1, how="all") for d in parts]
+    table = pd.concat([d for d in parts if len(d)], ignore_index=True).reindex(columns=cols)
     print("\nVal, headline rows (q = yhat). Baseline NSC is 3:1.")
     print(table.to_string(index=False, float_format=lambda v: f"{v:.4f}", na_rep="-"))
     if args.quick:

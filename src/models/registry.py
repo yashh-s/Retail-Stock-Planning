@@ -48,10 +48,14 @@ REGISTRY = {
     # the cost of imputation from the cost of rotation. One fit, with rf's best params.
     "ctrl_rf": {"encoding": "codes", "pca": True, "rotate": False, "depends_on": "rf", "build": build_rf,
                 "grid": {}},
+    # pick_tol: K=5 and K=9 tie at val WAPE 0.1514, and we prefer the real reduction, so within 1%
+    # of the best WAPE the smallest K wins.
     "pca_rf": {"encoding": "codes", "pca": True, "depends_on": "rf", "build": build_rf,
-               "grid": {"K": [2, 3, 5, 9]}},
+               "grid": {"K": [2, 3, 5, 9]},
+               "pick_tol": 0.01, "simple_key": lambda p: p["K"]},
+    # The first run's best was at the largest min_samples_leaf, 100, so larger leaves (200, 500) were added.
     "dt": {"encoding": "codes", "pca": False, "depends_on": None, "build": build_dt,
-           "grid": {"max_depth": [8, 14, None], "min_samples_leaf": [20, 100]}},
+           "grid": {"max_depth": [8, 14, None], "min_samples_leaf": [20, 100, 200, 500]}},
 }
 
 
