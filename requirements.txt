@@ -1,11 +1,13 @@
-# Python 3.10
-pandas
-pyarrow
-numpy
-datasets          # downloads from Hugging Face
-matplotlib
-ipykernel         # lets VS Code run notebooks with this .venv
-scikit-learn
-xgboost
+# Python 3.11 or 3.12 recommended. pandas is kept below 3 because pandas 3 turns text columns
+# into `str` and prepare.py's category conversion is skipped.
+# XGBoost uses a GPU if one is present, otherwise the CPU.
+pandas>=2.2,<3
+numpy>=2.0
+pyarrow>=18
+scikit-learn>=1.6
+xgboost>=2.1
 joblib
+matplotlib
+datasets
 streamlit
+ipykernel

@@ -2,10 +2,11 @@
 
 Predict daily sales `yhat` and a stocking quantity `q` per series, using only data up to t - 14.
 
-## Setup (Windows, Python 3.10)
+## Setup (Python 3.11 or 3.12 recommended)
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+.venv\Scripts\Activate.ps1        # Windows (PowerShell)
+# source .venv/bin/activate        # Linux / macOS
 pip install -r requirements.txt
 python src/download.py        # -> data/raw/favorita_stores_1D.parquet
 ```
