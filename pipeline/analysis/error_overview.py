@@ -21,6 +21,13 @@ of the total absolute error. Output (csv + png each) in pipeline/datasets/<datas
   daily_total.csv / .png        total daily y vs total daily yhat, summed over all series
   policy_coverage_by_month.csv / .png   policy 3:1 (q = k * yhat, k from the val k-scan): share of rows with y <= q,
                                 plain and weighted by yhat
+  model_months.csv / .png       per calendar month, wkmean4 vs xgb: WAPE, bias and the ratio WAPE(wkmean4) / WAPE(xgb),
+                                val and test side by side. Test from model_test_yhat.parquet; val from
+                                preds/<prefix>_wkmean4_val.parquet and _xgb_val.parquet on the rows both have
+                                (val is skipped silently if either file is missing)
+  worst10_days.csv              the 10 test days with the largest absolute error (sum of |y - yhat| over the rows of
+                                the day): date, weekday, total y, total yhat, bias, WAPE, holiday flag (any row with
+                                is_holiday, and the share of rows); also printed
 """
 import argparse
 import numpy as np
@@ -58,7 +65,7 @@ def load(folder):
     need(feats, ["series_id", "date", "is_holiday", "onpromotion", "dow"], "features_test.parquet")
     meta = read("series_meta.csv", pd.read_csv, dtype=str)
     need(meta, ["series_id", "store_nbr", "family"], "series_meta.csv")
-    wide = read("model_test_yhat.parquet", pd.read_parquet, columns=["series_id", "date", "xgb"])
+    wide = read("model_test_yhat.parquet", pd.read_parquet, columns=["series_id", "date", "xgb", "wkmean4"])
     for name, d in [("features_test.parquet", feats), ("model_test_yhat.parquet", wide)]:     # same rows, same order
         if len(d) != len(pol) or not (d["series_id"].astype(str).to_numpy() == pol["series_id"].astype(str).to_numpy()).all() \
                 or not (d["date"].to_numpy() == pol["date"].to_numpy()).all():
@@ -69,6 +76,7 @@ def load(folder):
 
     d = pd.DataFrame({"series_id": pol["series_id"].astype(str).to_numpy(), "date": pd.to_datetime(pol["date"]).to_numpy(),
                       "y": pol["y"].to_numpy(float), "yhat": pol["yhat"].to_numpy(float), "q": pol[POLICY_Q].to_numpy(float),
+                      "wk": wide["wkmean4"].to_numpy(float),
                       "head": pol["in_baseline"].to_numpy(bool),
                       "is_holiday": feats["is_holiday"].to_numpy(), "onpromotion": feats["onpromotion"].to_numpy(float),
                       "dow": feats["dow"].to_numpy()})
@@ -94,6 +102,25 @@ def load_val(dataset):
     v = v[v["valid"] & v["in_baseline"]]
     return pd.DataFrame({"date": pd.to_datetime(v["date"]).to_numpy(), "y": v["y"].to_numpy(float),
                          "yhat": v["yhat"].to_numpy(float)}).assign(month=lambda x: x["date"].dt.to_period("M").astype(str))
+
+
+def load_val_pair(dataset):
+    """xgb and wkmean4 val predictions on the rows both have (valid headline rows), or None if a file is missing."""
+    ds = dataset.split("_")[0]
+    px, pw = paths.preds(ds) / f"{ds}_xgb_val.parquet", paths.preds(ds) / f"{ds}_wkmean4_val.parquet"
+    if not (px.exists() and pw.exists()):
+        return None
+    x = pd.read_parquet(px, columns=["series_id", "date", "y", "yhat", "valid", "in_baseline"])
+    x = x[x["valid"] & x["in_baseline"]]
+    w = pd.read_parquet(pw, columns=["series_id", "date", "yhat", "valid"])
+    w = w[w["valid"]]
+    key = lambda f: {"series_id": f["series_id"].astype(str).to_numpy(), "date": pd.to_datetime(f["date"]).to_numpy()}
+    m = pd.DataFrame({**key(x), "y": x["y"].to_numpy(float), "xgb": x["yhat"].to_numpy(float)}).merge(
+        pd.DataFrame({**key(w), "wk": w["yhat"].to_numpy(float)}), on=["series_id", "date"], how="inner", validate="one_to_one")
+    if len(m) != len(x):
+        print(f"WARNING: val: only {len(m):,} of {len(x):,} xgb headline rows have a wkmean4 prediction")
+    m["month"] = m["date"].dt.to_period("M").astype(str)
+    return m
 
 
 # ---------- tables ----------
@@ -193,6 +220,68 @@ def plot_coverage(cov, path, k):
     save(fig, path)
 
 
+def month_compare(f, split):
+    """Per calendar month: WAPE and bias of wkmean4 and xgb on the same rows, and the WAPE ratio."""
+    f = f.dropna(subset=["wk", "xgb"])
+    rows = []
+    for m, g in f.groupby("month"):
+        y, a, b = g["y"].to_numpy(float), g["wk"].to_numpy(float), g["xgb"].to_numpy(float)
+        ok = y.sum() > 0
+        wa, wb = (metrics.wape(y, a), metrics.wape(y, b)) if ok else (np.nan, np.nan)
+        rows.append({"split": split, "month": m, "n_rows": len(g), "WAPE_wkmean4": wa, "WAPE_xgb": wb,
+                     "ratio_wkmean4_over_xgb": wa / wb if ok and wb > 0 else np.nan,
+                     "bias_wkmean4": a.sum() / y.sum() if ok else np.nan, "bias_xgb": b.sum() / y.sum() if ok else np.nan})
+    return pd.DataFrame(rows)
+
+
+def plot_model_months(tab, path):
+    splits = [s for s in ["val", "test"] if (tab["split"] == s).any()]
+    fig, axes = plt.subplots(2, len(splits), figsize=(6.5 * len(splits), 7), squeeze=False)
+    for j, s in enumerate(splits):
+        t = tab[tab["split"] == s].reset_index(drop=True)
+        x = np.arange(len(t))
+        ax = axes[0, j]
+        ax.bar(x - 0.2, t["WAPE_wkmean4"], 0.4, color=GREY, label="wkmean4")
+        ax.bar(x + 0.2, t["WAPE_xgb"], 0.4, color=BLUE, label="xgb")
+        ax.set_ylabel("WAPE")
+        ax.set_title(s, fontsize=11)
+        r = ax.twinx()
+        r.plot(x, t["ratio_wkmean4_over_xgb"], "o-", color=ORANGE, label="WAPE wkmean4 / WAPE xgb")
+        r.axhline(1.0, color=ORANGE, ls=":", lw=1)
+        r.set_ylabel("ratio (above 1: xgb is better)")
+        if j == 0:
+            h1, l1 = ax.get_legend_handles_labels(); h2, l2 = r.get_legend_handles_labels()
+            ax.legend(h1 + h2, l1 + l2, frameon=False, fontsize=8, loc="upper left")
+        b = axes[1, j]
+        b.plot(x, t["bias_wkmean4"], "o-", color=GREY, label="wkmean4")
+        b.plot(x, t["bias_xgb"], "o-", color=BLUE, label="xgb")
+        b.axhline(1.0, color=GREY, ls="--", lw=1)
+        b.set_ylabel("bias = sum(yhat) / sum(y)")
+        if j == 0:
+            b.legend(frameon=False, fontsize=8)
+        for a_ in (ax, b):
+            a_.set_xticks(x, t["month"], rotation=45, ha="right")
+            a_.spines[["top"]].set_visible(False)
+            a_.grid(axis="y", color="#e5e5e5", lw=0.8)
+    fig.suptitle("wkmean4 vs xgb by calendar month, headline rows (val | test)", fontsize=11)
+    save(fig, path)
+
+
+def worst_days(d, n=10):
+    total = float(np.abs(d["y"] - d["yhat"]).sum())
+
+    def f(g):
+        y, yh = g["y"].to_numpy(float), g["yhat"].to_numpy(float)
+        ae = float(np.abs(y - yh).sum())
+        return pd.Series({"total_y": y.sum(), "total_yhat": yh.sum(), "bias": yh.sum() / y.sum() if y.sum() > 0 else np.nan,
+                          "WAPE": metrics.wape(y, yh) if y.sum() > 0 else np.nan, "abs_error": ae,
+                          "share_abs_error": ae / total, "holiday_flag": bool((g["is_holiday"] > 0).any()),
+                          "holiday_row_share": float((g["is_holiday"] > 0).mean()), "n_rows": len(g)})
+    days = d.groupby("date").apply(f, include_groups=False).reset_index()
+    days.insert(1, "weekday", days["date"].dt.day_name())
+    return days.sort_values("abs_error", ascending=False).head(n).reset_index(drop=True)
+
+
 # ---------- main ----------
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Error overview of the live model on the test window.")
@@ -259,6 +348,20 @@ def main(argv=None):
     cov.to_csv(out / "policy_coverage_by_month.csv", index=False)
     plot_coverage(cov, out / "policy_coverage_by_month.png", k)
 
+    # 6. wkmean4 vs xgb per month, val and test
+    parts = []
+    vp = load_val_pair(ds)
+    if vp is not None:
+        parts.append(month_compare(vp, "val"))
+    parts.append(month_compare(d.assign(xgb=d["yhat"]), "test"))
+    mm = pd.concat(parts, ignore_index=True)
+    mm.to_csv(out / "model_months.csv", index=False)
+    plot_model_months(mm, out / "model_months.png")
+
+    # 7. worst 10 test days
+    wd = worst_days(d)
+    wd.to_csv(out / "worst10_days.csv", index=False)
+
     # console
     print(f"\nOverall (xgb, test window, headline rows): WAPE {ov['WAPE']:.4f} | bias {ov['bias']:.4f} | MAE {ov['MAE']:.3f} | "
           f"policy NSC 3:1 {ov['NSC_3to1_policy']:.4f} | {int(ov['n_rows']):,} rows, {ov['units']:,.0f} units")
@@ -267,6 +370,12 @@ def main(argv=None):
     fam = tables["family"].sort_values("abs_error", ascending=False).head(10)
     print("\n10 worst families (largest share of the total absolute error):")
     print(fam[["family", "WAPE", "bias", "share_abs_error", "n_rows"]].to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+    print("\nwkmean4 vs xgb per month (ratio = WAPE wkmean4 / WAPE xgb):")
+    print(mm[["split", "month", "WAPE_wkmean4", "WAPE_xgb", "ratio_wkmean4_over_xgb", "bias_wkmean4", "bias_xgb"]]
+          .to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+    print("\n10 worst test days by absolute error:")
+    print(wd[["date", "weekday", "total_y", "total_yhat", "bias", "WAPE", "share_abs_error", "holiday_flag", "holiday_row_share"]]
+          .to_string(index=False, float_format=lambda v: f"{v:.4f}"))
     print(f"\nwrote {len(list(out.glob('*.csv')))} csv and {len(list(out.glob('*.png')))} png files to {out}")
 
 
