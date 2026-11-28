@@ -1,0 +1,18 @@
+nohup: ignoring input
+loaded favorita_v1: 2,398,501 rows x 27 columns
+train rows 1,703,985 | val valid rows 259,599 | headline rows (lag_14 present) 255,453 | 22 features
+--reuse-log: 75 reusable cells in favorita_tuning_log.csv
+[1/6] reused ada {"learning_rate": 0.05, "max_depth": 14}: WAPE 0.1530 NSC3:1 0.2973 | from run 20261128_124635
+[2/6] reused ada {"learning_rate": 0.1, "max_depth": 14}: WAPE 0.1527 NSC3:1 0.2945 | from run 20261128_124635
+[3/6] fitted ada {"learning_rate": 0.05, "max_depth": 18}: WAPE 0.1499 NSC3:1 0.2935 | cpu fit 957s predict 1s, about 47.9 min left
+[4/6] fitted ada {"learning_rate": 0.1, "max_depth": 18}: WAPE 0.1490 NSC3:1 0.2900 | cpu fit 952s predict 1s, about 31.9 min left
+[5/6] fitted ada {"learning_rate": 0.05, "max_depth": null}: WAPE 0.1500 NSC3:1 0.2939 | cpu fit 1058s predict 1s, about 16.5 min left
+[6/6] fitted ada {"learning_rate": 0.1, "max_depth": null}: WAPE 0.1487 NSC3:1 0.2906 | cpu fit 1094s predict 1s
+ada: 2 cells reused, 4 fitted
+saved ada: preds, favorita_ada.joblib (32 MB), importance, results row
+
+Val, headline rows (q = yhat). Baseline NSC is 3:1. fit_s / predict_s in seconds.
+           model  K   WAPE      MAE     RMSE  NSC_1to1  NSC_3to1  NSC_9to1  WAPE_all best_iter device  fit_s predict_s
+baseline naive14  - 0.2174 114.1623 507.4917         -    0.4302         -         -         -      -      -         -
+baseline wkmean4  - 0.1924 101.0270 440.2790         -    0.3883         -         -         -      -      -         -
+             ada  - 0.1487  78.1076 348.5910    0.1487    0.2906    0.7161    0.1517         -    cpu 1093.8       1.4

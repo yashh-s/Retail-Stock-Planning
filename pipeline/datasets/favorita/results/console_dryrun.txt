@@ -1,0 +1,57 @@
+frozen settings: 9 models (ctrl_rf, dt, pca_rf, rf, xgb, hgb, ctrl_xgb, pca_xgb, ada); quantile [('xgbq50', 12, 612), ('xgbq75', 12, 336), ('xgbq90', 6, 1359)]
+loaded favorita_v1: 2,398,501 rows x 27 columns
+ctrl_rf: favorita_ctrl_rf.joblib was pickled before the reorg; old module names mapped: pca_block -> pipeline.benchmark.pca_block
+pca_rf: favorita_pca_rf.joblib was pickled before the reorg; old module names mapped: pca_block -> pipeline.benchmark.pca_block
+ctrl_xgb: favorita_ctrl_xgb.joblib was pickled before the reorg; old module names mapped: pca_block -> pipeline.benchmark.pca_block
+pca_xgb: favorita_pca_xgb.joblib was pickled before the reorg; old module names mapped: pca_block -> pipeline.benchmark.pca_block
+xgb device: cuda
+refit xgbq50 (alpha 0.5, depth 12, 612 trees) in 19s
+refit xgbq75 (alpha 0.75, depth 12, 336 trees) in 11s
+refit xgbq90 (alpha 0.9, depth 6, 1359 trees) in 16s
+/home/asicuser1/Desktop/ml_project/.venv/lib64/python3.11/site-packages/xgboost/core.py:751: UserWarning: [16:53:44] WARNING: /__w/xgboost/xgboost/src/common/error_msg.cc:62: Falling back to prediction using DMatrix due to mismatched devices. This might lead to higher memory usage and slower performance. XGBoost is running on: cuda:0, while the input data is on: cpu.
+Potential solutions:
+- Use a data structure that matches the device ordinal in the booster.
+- Set the device for booster before call to inplace_predict.
+
+This warning will only be shown once.
+
+  return func(**kwargs)
+
+gate passed: 80 checks, largest |diff| 3.38e-08 (tolerance 0.0001)
+DRY RUN: val stands in for test: all 255,453 headline val rows (valid with lag_14)
+headline rows (valid with lag_14): 255,453
+live check passed: xgb.joblib alone reproduces the saved yhat of 100 random rows of features_test.parquet (max |diff| 0.00e+00, tolerance 1e-06)
+
+size of the dry run's final_models folder (about the size of the real run): 95.3 MB in 22 files; largest: xgb.joblib 27.9 MB, xgbq50.joblib 22.3 MB, model_test_yhat.parquet 13.9 MB, xgbq75.joblib 13.2 MB
+WARNING: 95 MB > 30 MB; these files are tracked in git (only xgbq*.joblib is ignored)
+dry run written to /home/asicuser1/Desktop/ml_project/final_models/favorita/_dryrun (full per-model predictions in preds_full/); no lock written
+
+Summary (val, headline rows, n=255,453). NSC: A = q=yhat, B = q=k*yhat (val k); the files hold all 6 ratios
+           WAPE  WAPE_all  NSC 1:1 A  NSC 1:1 B  NSC 3:1 A  NSC 3:1 B  NSC 9:1 A  NSC 9:1 B
+model                                                                                      
+ctrl_rf  0.1469    0.1469     0.1469     0.1448     0.2844     0.2621     0.6969     0.4556
+dt       0.1708    0.1708     0.1708     0.1685     0.3312     0.3030     0.8127     0.5202
+pca_rf   0.1514    0.1514     0.1514     0.1490     0.2916     0.2694     0.7122     0.4673
+rf       0.1469    0.1469     0.1469     0.1448     0.2845     0.2619     0.6975     0.4540
+xgb      0.1322    0.1322     0.1322     0.1322     0.2792     0.2407     0.7202     0.4167
+hgb      0.1334    0.1334     0.1334     0.1334     0.2821     0.2432     0.7285     0.4206
+ctrl_xgb 0.1340    0.1340     0.1340     0.1340     0.2822     0.2440     0.7270     0.4216
+pca_xgb  0.1355    0.1355     0.1355     0.1355     0.2839     0.2464     0.7291     0.4248
+ada      0.1487    0.1487     0.1487     0.1470     0.2906     0.2648     0.7161     0.4569
+naive14  0.2174    0.2174     0.2174     0.2148     0.4302     0.3940     1.0687     0.6850
+wkmean4  0.1924    0.1924     0.1924     0.1910     0.3883     0.3530     0.9762     0.6348
+
+Quantile models (method C, alpha = tau):
+ model ratio   WAPE    NSC  coverage  coverage_w
+xgbq50   1:1 0.1329 0.1329    0.5621      0.5161
+xgbq75   3:1 0.1543 0.2394    0.7501      0.7106
+xgbq90   9:1 0.2330 0.3982    0.8881      0.8713
+policy   9:1 0.2330 0.3982    0.8881      0.8713
+
+Policy:
+source_model method ratio      k    NSC  coverage  coverage_w  n_rows
+         xgb      B   1:1 1.0000 0.1322    0.5589      0.5168  255453
+         xgb      B   3:1 1.1000 0.2407    0.6853      0.7678  255453
+      xgbq90      C   9:1      - 0.3982    0.8881      0.8713  255453
+
+done in 74s
