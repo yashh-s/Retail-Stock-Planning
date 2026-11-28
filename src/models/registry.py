@@ -126,7 +126,7 @@ def fit_xgb(params, Xtr, ytr, Xva, yva, head, n_jobs, best_iter=None):
     return est, yhat, {"best_iter": n_trees, "device": xgb_used_device(est), "predict_s": time.time() - t}
 
 
-# Table order = registry order (rf, ctrl_rf, pca_rf, dt, ada, hgb, xgb)
+# Table order = registry order (rf, ctrl_rf, pca_rf, dt, ada, hgb, xgb, ctrl_xgb, pca_xgb)
 REGISTRY = {
     # The first full run (Nov 27) had its best at the smallest min_samples_leaf, 20,
     # so smaller leaves (5, 10) were added to the grid.
@@ -156,6 +156,13 @@ REGISTRY = {
             "grid": {"loss": ["squared_error", "absolute_error"], "max_leaf_nodes": [31, 63, 127, 255, 511]}},
     "xgb": {"encoding": "category", "pca": False, "depends_on": None, "build": None, "fit": fit_xgb,
             "grid": {"objective": ["reg:squarederror", "reg:absoluteerror"], "max_depth": [6, 8, 10, 12, 14]}},
+    # Control for pca_xgb: imputation, log1p and standardisation of the PCA block, no rotation. One fit
+    # with xgb's best settings (from this run, else from the whole xgb grid in the tuning log).
+    "ctrl_xgb": {"encoding": "category", "pca": True, "rotate": False, "depends_on": "xgb", "build": None,
+                 "fit": fit_xgb, "grid": {}},
+    # Same rule as pca_rf: within 1% of the best WAPE the smallest K wins.
+    "pca_xgb": {"encoding": "category", "pca": True, "depends_on": "xgb", "build": None, "fit": fit_xgb,
+                "grid": {"K": [2, 3, 5, 9]}, "pick_tol": 0.01, "simple_key": lambda p: p["K"]},
 }
 
 
