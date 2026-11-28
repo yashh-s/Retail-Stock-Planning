@@ -1,0 +1,39 @@
+nohup: ignoring input
+loaded favorita_v1: 2,398,501 rows x 27 columns
+train rows 1,703,985 | val valid rows 259,599 | headline rows (lag_14 present) 255,453 | 22 features
+[1/19] rf {"max_features": 0.5, "min_samples_leaf": 5}: WAPE 0.1458 NSC3:1 0.2812 | fit 42s predict 1s, about 12.8 min left
+[2/19] rf {"max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1469 NSC3:1 0.2845 | fit 40s predict 0s, about 11.7 min left
+[3/19] rf {"max_features": 0.5, "min_samples_leaf": 20}: WAPE 0.1487 NSC3:1 0.2884 | fit 38s predict 0s, about 10.7 min left
+[4/19] rf {"max_features": 0.5, "min_samples_leaf": 100}: WAPE 0.1588 NSC3:1 0.3084 | fit 33s predict 0s, about 9.6 min left
+[5/19] rf {"max_features": 1.0, "min_samples_leaf": 5}: WAPE 0.1474 NSC3:1 0.2821 | fit 89s predict 1s, about 11.4 min left
+[6/19] rf {"max_features": 1.0, "min_samples_leaf": 10}: WAPE 0.1475 NSC3:1 0.2842 | fit 85s predict 0s, about 11.9 min left
+[7/19] rf {"max_features": 1.0, "min_samples_leaf": 20}: WAPE 0.1493 NSC3:1 0.2885 | fit 80s predict 0s, about 11.7 min left
+[8/19] rf {"max_features": 1.0, "min_samples_leaf": 100}: WAPE 0.1587 NSC3:1 0.3070 | fit 68s predict 0s, about 10.9 min left
+pick rf (within 1% of the best, simplest): {"max_features": 0.5, "min_samples_leaf": 10} WAPE 0.1469
+     lowest WAPE was                      {"max_features": 0.5, "min_samples_leaf": 5} WAPE 0.1458
+saved rf: preds, favorita_rf.joblib (230 MB), importance, results row
+[9/19] dt {"max_depth": 8, "min_samples_leaf": 20}: WAPE 0.1859 NSC3:1 0.3602 | fit 9s predict 0s, about 9.0 min left
+[10/19] dt {"max_depth": 8, "min_samples_leaf": 100}: WAPE 0.1860 NSC3:1 0.3604 | fit 9s predict 0s, about 7.4 min left
+[11/19] dt {"max_depth": 14, "min_samples_leaf": 20}: WAPE 0.1714 NSC3:1 0.3331 | fit 14s predict 0s, about 6.2 min left
+[12/19] dt {"max_depth": 14, "min_samples_leaf": 100}: WAPE 0.1717 NSC3:1 0.3325 | fit 14s predict 0s, about 5.1 min left
+[13/19] dt {"max_depth": null, "min_samples_leaf": 20}: WAPE 0.1744 NSC3:1 0.3406 | fit 21s predict 0s, about 4.2 min left
+[14/19] dt {"max_depth": null, "min_samples_leaf": 100}: WAPE 0.1708 NSC3:1 0.3312 | fit 18s predict 0s, about 3.4 min left
+saved dt: preds, favorita_dt.joblib (1 MB), importance, results row
+[15/19] pca_rf {"K": 2, "max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1542 NSC3:1 0.2940 | fit 25s predict 0s, about 2.6 min left
+[16/19] pca_rf {"K": 3, "max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1540 NSC3:1 0.2941 | fit 26s predict 0s, about 1.9 min left
+[17/19] pca_rf {"K": 5, "max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1514 NSC3:1 0.2916 | fit 39s predict 0s, about 1.3 min left
+[18/19] pca_rf {"K": 9, "max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1514 NSC3:1 0.2918 | fit 55s predict 0s, about 0.7 min left
+saved pca_rf: preds, favorita_pca_rf.joblib (234 MB), importance, results row
+[19/19] ctrl_rf {"max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1469 NSC3:1 0.2844 | fit 41s predict 0s
+saved ctrl_rf: preds, favorita_ctrl_rf.joblib (232 MB), importance, results row
+/home/asicuser1/Desktop/ml_project/src/models/train.py:303: FutureWarning: The behavior of DataFrame concatenation with empty or all-NA entries is deprecated. In a future version, this will no longer exclude empty or all-NA columns when determining the result dtypes. To retain the old behavior, exclude the relevant entries before the concat operation.
+  table = pd.concat(parts, ignore_index=True).reindex(columns=cols)
+
+Val, headline rows (q = yhat). Baseline NSC is 3:1.
+           model    K   WAPE      MAE     RMSE  NSC_1to1  NSC_3to1  NSC_9to1  WAPE_all
+baseline naive14    - 0.2174 114.1623 507.4917         -    0.4302         -         -
+baseline wkmean4    - 0.1924 101.0270 440.2790         -    0.3883         -         -
+              rf None 0.1469  77.1180 348.3657    0.1469    0.2845    0.6975    0.1500
+         ctrl_rf None 0.1469  77.1537 348.0550    0.1469    0.2844    0.6969    0.1500
+          pca_rf    9 0.1514  79.4860 353.5440    0.1514    0.2918    0.7130    0.1542
+              dt None 0.1708  89.6727 384.7218    0.1708    0.3312    0.8127    0.1755

@@ -1,0 +1,44 @@
+loaded favorita_v1: 2,398,501 rows x 27 columns
+train rows 1,703,985 | val valid rows 259,599 | headline rows (lag_14 present) 255,453 | 22 features
+--reuse-log: 57 reusable cells in favorita_tuning_log.csv
+[1/20] reused xgb {"max_depth": 6, "objective": "reg:squarederror"}: WAPE 0.1488 NSC3:1 0.2884 trees 221 | from run 20261128_011249
+[2/20] reused xgb {"max_depth": 8, "objective": "reg:squarederror"}: WAPE 0.1461 NSC3:1 0.2835 trees 80 | from run 20261128_011249
+[3/20] reused xgb {"max_depth": 10, "objective": "reg:squarederror"}: WAPE 0.1453 NSC3:1 0.2817 trees 72 | from run 20261128_112317
+[4/20] reused xgb {"max_depth": 12, "objective": "reg:squarederror"}: WAPE 0.1432 NSC3:1 0.2789 trees 69 | from run 20261128_112317
+xgb device: cuda
+/home/asicuser1/Desktop/ml_project/.venv/lib64/python3.11/site-packages/xgboost/core.py:751: UserWarning: [11:41:03] WARNING: /__w/xgboost/xgboost/src/common/error_msg.cc:62: Falling back to prediction using DMatrix due to mismatched devices. This might lead to higher memory usage and slower performance. XGBoost is running on: cuda:0, while the input data is on: cpu.
+Potential solutions:
+- Use a data structure that matches the device ordinal in the booster.
+- Set the device for booster before call to inplace_predict.
+
+This warning will only be shown once.
+
+  return func(**kwargs)
+[5/20] fitted xgb {"max_depth": 14, "objective": "reg:squarederror"}: WAPE 0.1435 NSC3:1 0.2769 trees 81 | cuda:0 fit 5s predict 0s, about 0.9 min left
+[6/20] reused xgb {"max_depth": 6, "objective": "reg:absoluteerror"}: WAPE 0.1353 NSC3:1 0.2814 trees 2257 | from run 20261128_011249
+[7/20] reused xgb {"max_depth": 8, "objective": "reg:absoluteerror"}: WAPE 0.1329 NSC3:1 0.2791 trees 1860 | from run 20261128_011249
+[8/20] reused xgb {"max_depth": 10, "objective": "reg:absoluteerror"}: WAPE 0.1323 NSC3:1 0.2800 trees 866 | from run 20261128_112317
+[9/20] reused xgb {"max_depth": 12, "objective": "reg:absoluteerror"}: WAPE 0.1322 NSC3:1 0.2792 trees 795 | from run 20261128_112317
+[10/20] fitted xgb {"max_depth": 14, "objective": "reg:absoluteerror"}: WAPE 0.1340 NSC3:1 0.2851 trees 530 | cuda:0 fit 29s predict 0s, about 2.8 min left
+xgb: 8 cells reused, 2 fitted
+refitting the winner xgb {"max_depth": 12, "objective": "reg:absoluteerror"} (its score was reused from the log)
+saved xgb: preds, favorita_xgb.joblib (28 MB), importance, results row
+[11/20] reused hgb {"loss": "squared_error", "max_leaf_nodes": 31}: WAPE 0.1463 NSC3:1 0.2883 trees 283 | from run 20261128_011249
+[12/20] reused hgb {"loss": "squared_error", "max_leaf_nodes": 63}: WAPE 0.1461 NSC3:1 0.2865 trees 164 | from run 20261128_011249
+[13/20] reused hgb {"loss": "squared_error", "max_leaf_nodes": 127}: WAPE 0.1449 NSC3:1 0.2822 trees 175 | from run 20261128_112317
+[14/20] fitted hgb {"loss": "squared_error", "max_leaf_nodes": 255}: WAPE 0.1452 NSC3:1 0.2832 trees 93 | cpu fit 29s predict 0s, about 1.0 min left
+[15/20] fitted hgb {"loss": "squared_error", "max_leaf_nodes": 511}: WAPE 0.1448 NSC3:1 0.2828 trees 90 | cpu fit 43s predict 0s, about 0.9 min left
+[16/20] reused hgb {"loss": "absolute_error", "max_leaf_nodes": 31}: WAPE 0.1559 NSC3:1 0.3406 trees 415 | from run 20261128_011249
+[17/20] reused hgb {"loss": "absolute_error", "max_leaf_nodes": 63}: WAPE 0.1484 NSC3:1 0.3187 trees 462 | from run 20261128_011249
+[18/20] reused hgb {"loss": "absolute_error", "max_leaf_nodes": 127}: WAPE 0.1382 NSC3:1 0.2899 trees 606 | from run 20261128_112317
+[19/20] fitted hgb {"loss": "absolute_error", "max_leaf_nodes": 255}: WAPE 0.1336 NSC3:1 0.2823 trees 1000 | cpu fit 109s predict 1s, about 0.7 min left
+[20/20] fitted hgb {"loss": "absolute_error", "max_leaf_nodes": 511}: WAPE 0.1339 NSC3:1 0.2784 trees 956 | cpu fit 142s predict 1s
+hgb: 6 cells reused, 4 fitted
+saved hgb: preds, favorita_hgb.joblib (13 MB), no importance file (the estimator has no feature_importances_), results row
+
+Val, headline rows (q = yhat). Baseline NSC is 3:1. fit_s / predict_s in seconds.
+           model  K   WAPE      MAE     RMSE  NSC_1to1  NSC_3to1  NSC_9to1  WAPE_all best_iter device fit_s predict_s
+baseline naive14  - 0.2174 114.1623 507.4917         -    0.4302         -         -         -      -     -         -
+baseline wkmean4  - 0.1924 101.0270 440.2790         -    0.3883         -         -         -      -     -         -
+             hgb  - 0.1336  70.1391 331.4456    0.1336    0.2823    0.7285    0.1361      1000    cpu 108.6       1.0
+             xgb  - 0.1322  69.4318 329.8716    0.1322    0.2792    0.7202    0.1350       795 cuda:0  24.3       0.1

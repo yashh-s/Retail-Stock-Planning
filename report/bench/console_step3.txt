@@ -1,0 +1,32 @@
+nohup: ignoring input
+loaded favorita_v1: 2,398,501 rows x 27 columns
+train rows 1,703,985 | val valid rows 259,599 | headline rows (lag_14 present) 255,453 | 22 features
+[1/16] dt {"max_depth": 8, "min_samples_leaf": 20}: WAPE 0.1859 NSC3:1 0.3602 | fit 9s predict 0s, about 2.2 min left
+[2/16] dt {"max_depth": 8, "min_samples_leaf": 100}: WAPE 0.1860 NSC3:1 0.3604 | fit 9s predict 0s, about 2.0 min left
+[3/16] dt {"max_depth": 8, "min_samples_leaf": 200}: WAPE 0.1854 NSC3:1 0.3606 | fit 9s predict 0s, about 1.9 min left
+[4/16] dt {"max_depth": 8, "min_samples_leaf": 500}: WAPE 0.1886 NSC3:1 0.3659 | fit 9s predict 0s, about 1.7 min left
+[5/16] dt {"max_depth": 14, "min_samples_leaf": 20}: WAPE 0.1714 NSC3:1 0.3331 | fit 14s predict 0s, about 1.8 min left
+[6/16] dt {"max_depth": 14, "min_samples_leaf": 100}: WAPE 0.1717 NSC3:1 0.3325 | fit 14s predict 0s, about 1.7 min left
+[7/16] dt {"max_depth": 14, "min_samples_leaf": 200}: WAPE 0.1737 NSC3:1 0.3363 | fit 14s predict 0s, about 1.6 min left
+[8/16] dt {"max_depth": 14, "min_samples_leaf": 500}: WAPE 0.1796 NSC3:1 0.3463 | fit 13s predict 0s, about 1.5 min left
+[9/16] dt {"max_depth": null, "min_samples_leaf": 20}: WAPE 0.1744 NSC3:1 0.3406 | fit 21s predict 0s, about 1.4 min left
+[10/16] dt {"max_depth": null, "min_samples_leaf": 100}: WAPE 0.1708 NSC3:1 0.3312 | fit 18s predict 0s, about 1.3 min left
+[11/16] dt {"max_depth": null, "min_samples_leaf": 200}: WAPE 0.1728 NSC3:1 0.3351 | fit 17s predict 0s, about 1.1 min left
+[12/16] dt {"max_depth": null, "min_samples_leaf": 500}: WAPE 0.1793 NSC3:1 0.3457 | fit 15s predict 0s, about 0.9 min left
+saved dt: preds, favorita_dt.joblib (1 MB), importance, results row
+inherited 'rf' params from the log: {"max_features": 0.5, "min_samples_leaf": 10} WAPE 0.1469; lowest WAPE was {"max_features": 0.5, "min_samples_leaf": 5} WAPE 0.1458
+[13/16] pca_rf {"K": 2, "max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1542 NSC3:1 0.2940 | fit 23s predict 0s, about 0.7 min left
+[14/16] pca_rf {"K": 3, "max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1540 NSC3:1 0.2941 | fit 26s predict 0s, about 0.5 min left
+[15/16] pca_rf {"K": 5, "max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1514 NSC3:1 0.2916 | fit 33s predict 0s, about 0.3 min left
+[16/16] pca_rf {"K": 9, "max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1514 NSC3:1 0.2918 | fit 44s predict 0s
+pick pca_rf (within 1% of the best, simplest): {"K": 5, "max_features": 0.5, "min_samples_leaf": 10} WAPE 0.1514
+     lowest WAPE was                      {"K": 9, "max_features": 0.5, "min_samples_leaf": 10} WAPE 0.1514
+saved pca_rf: preds, favorita_pca_rf.joblib (231 MB), importance, results row
+
+Val, headline rows (q = yhat). Baseline NSC is 3:1.
+           model      K   WAPE      MAE     RMSE  NSC_1to1  NSC_3to1  NSC_9to1  WAPE_all
+baseline naive14      - 0.2174 114.1623 507.4917         -    0.4302         -         -
+baseline wkmean4      - 0.1924 101.0270 440.2790         -    0.3883         -         -
+    pca_rf (K=9) 9.0000 0.1514  79.4860 353.5440    0.1514    0.2918    0.7130    0.1542
+          pca_rf 5.0000 0.1514  79.5311 353.4284    0.1514    0.2916    0.7122    0.1543
+              dt      - 0.1708  89.6727 384.7218    0.1708    0.3312    0.8127    0.1755

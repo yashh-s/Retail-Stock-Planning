@@ -1,0 +1,17 @@
+feature,importance
+pc_1,0.32565898
+last_active_level,0.2736698
+family,0.099466875
+lag_364,0.04157722
+block_missing_count,0.03634756
+days_since_last_sale,0.03325543
+store_nbr,0.030816339
+dow,0.02210018
+is_holiday,0.021207567
+onpromotion,0.020722087
+city,0.018378552
+month,0.017853253
+cluster,0.017147923
+day_of_month,0.017046928
+type,0.012639084
+pc_2,0.012112196

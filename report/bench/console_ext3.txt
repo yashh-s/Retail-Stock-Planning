@@ -1,0 +1,23 @@
+loaded favorita_v1: 2,398,501 rows x 27 columns
+train rows 1,703,985 | val valid rows 259,599 | headline rows (lag_14 present) 255,453 | 22 features
+--reuse-log: 63 reusable cells in favorita_tuning_log.csv
+[1/10] reused hgb {"loss": "squared_error", "max_leaf_nodes": 31}: WAPE 0.1463 NSC3:1 0.2883 trees 283 | from run 20261128_011249
+[2/10] reused hgb {"loss": "squared_error", "max_leaf_nodes": 63}: WAPE 0.1461 NSC3:1 0.2865 trees 164 | from run 20261128_011249
+[3/10] reused hgb {"loss": "squared_error", "max_leaf_nodes": 127}: WAPE 0.1449 NSC3:1 0.2822 trees 175 | from run 20261128_112317
+[4/10] reused hgb {"loss": "squared_error", "max_leaf_nodes": 255}: WAPE 0.1452 NSC3:1 0.2832 trees 93 | from run 20261128_114058
+[5/10] reused hgb {"loss": "squared_error", "max_leaf_nodes": 511}: WAPE 0.1448 NSC3:1 0.2828 trees 90 | from run 20261128_114058
+[6/10] reused hgb {"loss": "absolute_error", "max_leaf_nodes": 31}: WAPE 0.1559 NSC3:1 0.3406 trees 415 | from run 20261128_011249
+[7/10] reused hgb {"loss": "absolute_error", "max_leaf_nodes": 63}: WAPE 0.1484 NSC3:1 0.3187 trees 462 | from run 20261128_011249
+[8/10] reused hgb {"loss": "absolute_error", "max_leaf_nodes": 127}: WAPE 0.1382 NSC3:1 0.2899 trees 606 | from run 20261128_112317
+[9/10] refit (hit old cap) hgb {"loss": "absolute_error", "max_leaf_nodes": 255}: logged best_iter 1000 >= 900
+[9/10] fitted hgb {"loss": "absolute_error", "max_leaf_nodes": 255}: WAPE 0.1334 NSC3:1 0.2821 trees 1862 | cpu fit 236s predict 2s, about 4.0 min left
+[10/10] refit (hit old cap) hgb {"loss": "absolute_error", "max_leaf_nodes": 511}: logged best_iter 956 >= 900
+[10/10] fitted hgb {"loss": "absolute_error", "max_leaf_nodes": 511}: WAPE 0.1338 NSC3:1 0.2783 trees 1525 | cpu fit 287s predict 2s
+hgb: 8 cells reused, 2 fitted
+saved hgb: preds, favorita_hgb.joblib (23 MB), no importance file (the estimator has no feature_importances_), results row
+
+Val, headline rows (q = yhat). Baseline NSC is 3:1. fit_s / predict_s in seconds.
+           model  K   WAPE      MAE     RMSE  NSC_1to1  NSC_3to1  NSC_9to1  WAPE_all best_iter device fit_s predict_s
+baseline naive14  - 0.2174 114.1623 507.4917         -    0.4302         -         -         -      -     -         -
+baseline wkmean4  - 0.1924 101.0270 440.2790         -    0.3883         -         -         -      -     -         -
+             hgb  - 0.1334  70.0351 331.3213    0.1334    0.2821    0.7285    0.1357      1862    cpu 236.2       1.6

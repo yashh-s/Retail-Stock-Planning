@@ -1,0 +1,26 @@
+loaded favorita_v1: 2,398,501 rows x 27 columns
+train rows 1,703,985 | val valid rows 259,599 | headline rows (lag_14 present) 255,453 | 22 features
+xgb device: cuda
+/home/asicuser1/Desktop/ml_project/.venv/lib64/python3.11/site-packages/xgboost/core.py:751: UserWarning: [12:37:22] WARNING: /__w/xgboost/xgboost/src/common/error_msg.cc:62: Falling back to prediction using DMatrix due to mismatched devices. This might lead to higher memory usage and slower performance. XGBoost is running on: cuda:0, while the input data is on: cpu.
+Potential solutions:
+- Use a data structure that matches the device ordinal in the booster.
+- Set the device for booster before call to inplace_predict.
+
+This warning will only be shown once.
+
+  return func(**kwargs)
+[1/5] fitted ctrl_xgb {"max_depth": 12, "objective": "reg:absoluteerror"}: WAPE 0.1340 NSC3:1 0.2822 trees 586 | cuda:0 fit 23s predict 0s, about 1.6 min left
+saved ctrl_xgb: preds, favorita_ctrl_xgb.joblib (24 MB), importance, results row
+[2/5] fitted pca_xgb {"K": 2, "max_depth": 12, "objective": "reg:absoluteerror"}: WAPE 0.1355 NSC3:1 0.2839 trees 557 | cuda:0 fit 19s predict 0s, about 1.1 min left
+[3/5] fitted pca_xgb {"K": 3, "max_depth": 12, "objective": "reg:absoluteerror"}: WAPE 0.1365 NSC3:1 0.2853 trees 565 | cuda:0 fit 20s predict 0s, about 0.7 min left
+[4/5] fitted pca_xgb {"K": 5, "max_depth": 12, "objective": "reg:absoluteerror"}: WAPE 0.1362 NSC3:1 0.2880 trees 480 | cuda:0 fit 20s predict 0s, about 0.3 min left
+[5/5] fitted pca_xgb {"K": 9, "max_depth": 12, "objective": "reg:absoluteerror"}: WAPE 0.1367 NSC3:1 0.2892 trees 535 | cuda:0 fit 25s predict 0s
+saved pca_xgb: preds, favorita_pca_xgb.joblib (27 MB), importance, results row
+
+Val, headline rows (q = yhat). Baseline NSC is 3:1. fit_s / predict_s in seconds.
+           model      K   WAPE      MAE     RMSE  NSC_1to1  NSC_3to1  NSC_9to1  WAPE_all best_iter device fit_s predict_s
+baseline naive14      - 0.2174 114.1623 507.4917         -    0.4302         -         -         -      -     -         -
+baseline wkmean4      - 0.1924 101.0270 440.2790         -    0.3883         -         -         -      -     -         -
+        ctrl_xgb      - 0.1340  70.3590 334.8679    0.1340    0.2822    0.7270    0.1367       586 cuda:0  23.4       0.1
+   pca_xgb (K=9) 9.0000 0.1367  71.7768 339.1681    0.1367    0.2892    0.7470    0.1394       535 cuda:0  24.7       0.1
+         pca_xgb 2.0000 0.1355  71.1382 332.8282    0.1355    0.2839    0.7291    0.1376       557 cuda:0  19.3       0.1

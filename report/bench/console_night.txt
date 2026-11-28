@@ -1,0 +1,37 @@
+nohup: ignoring input
+loaded favorita_v1: 2,398,501 rows x 27 columns
+train rows 1,703,985 | val valid rows 259,599 | headline rows (lag_14 present) 255,453 | 22 features
+xgb device: cuda
+/home/asicuser1/Desktop/ml_project/.venv/lib64/python3.11/site-packages/xgboost/core.py:751: UserWarning: [01:12:52] WARNING: /__w/xgboost/xgboost/src/common/error_msg.cc:62: Falling back to prediction using DMatrix due to mismatched devices. This might lead to higher memory usage and slower performance. XGBoost is running on: cuda:0, while the input data is on: cpu.
+Potential solutions:
+- Use a data structure that matches the device ordinal in the booster.
+- Set the device for booster before call to inplace_predict.
+
+This warning will only be shown once.
+
+  return func(**kwargs)
+[1/14] xgb {"max_depth": 6, "objective": "reg:squarederror"}: WAPE 0.1488 NSC3:1 0.2884 trees 221 | cuda:0 fit 3s predict 0s, about 0.6 min left
+[2/14] xgb {"max_depth": 8, "objective": "reg:squarederror"}: WAPE 0.1461 NSC3:1 0.2835 trees 80 | cuda:0 fit 2s predict 0s, about 0.5 min left
+[3/14] xgb {"max_depth": 6, "objective": "reg:absoluteerror"}: WAPE 0.1353 NSC3:1 0.2814 trees 2257 | cuda:0 fit 28s predict 0s, about 2.0 min left
+[4/14] xgb {"max_depth": 8, "objective": "reg:absoluteerror"}: WAPE 0.1329 NSC3:1 0.2791 trees 1860 | cuda:0 fit 29s predict 0s, about 2.6 min left
+saved xgb: preds, favorita_xgb.joblib (13 MB), importance, results row
+[5/14] hgb {"loss": "squared_error", "max_leaf_nodes": 31}: WAPE 0.1463 NSC3:1 0.2883 trees 283 | cpu fit 19s predict 0s, about 2.4 min left
+[6/14] hgb {"loss": "squared_error", "max_leaf_nodes": 63}: WAPE 0.1461 NSC3:1 0.2865 trees 164 | cpu fit 20s predict 0s, about 2.3 min left
+[7/14] hgb {"loss": "absolute_error", "max_leaf_nodes": 31}: WAPE 0.1559 NSC3:1 0.3406 trees 415 | cpu fit 48s predict 0s, about 2.5 min left
+[8/14] hgb {"loss": "absolute_error", "max_leaf_nodes": 63}: WAPE 0.1484 NSC3:1 0.3187 trees 462 | cpu fit 56s predict 0s, about 2.6 min left
+saved hgb: preds, favorita_hgb.joblib (1 MB), no importance file (the estimator has no feature_importances_), results row
+[9/14] ada {"learning_rate": 0.1, "max_depth": 6}: WAPE 0.2045 NSC3:1 0.3859 | cpu fit 410s predict 0s, about 5.7 min left
+[10/14] ada {"learning_rate": 0.5, "max_depth": 6}: WAPE 0.2758 NSC3:1 0.3847 | cpu fit 313s predict 0s, about 6.2 min left
+[11/14] ada {"learning_rate": 1.0, "max_depth": 6}: WAPE 0.5884 NSC3:1 0.6485 | cpu fit 241s predict 0s, about 5.3 min left
+[12/14] ada {"learning_rate": 0.1, "max_depth": 10}: WAPE 0.1663 NSC3:1 0.3126 | cpu fit 615s predict 1s, about 5.0 min left
+[13/14] ada {"learning_rate": 0.5, "max_depth": 10}: WAPE 0.1865 NSC3:1 0.3087 | cpu fit 543s predict 1s, about 3.0 min left
+[14/14] ada {"learning_rate": 1.0, "max_depth": 10}: WAPE 0.2120 NSC3:1 0.3155 | cpu fit 441s predict 1s
+saved ada: preds, favorita_ada.joblib (1 MB), importance, results row
+
+Val, headline rows (q = yhat). Baseline NSC is 3:1. fit_s / predict_s in seconds.
+           model  K   WAPE      MAE     RMSE  NSC_1to1  NSC_3to1  NSC_9to1  WAPE_all best_iter device fit_s predict_s
+baseline naive14  - 0.2174 114.1623 507.4917         -    0.4302         -         -         -      -     -         -
+baseline wkmean4  - 0.1924 101.0270 440.2790         -    0.3883         -         -         -      -     -         -
+             ada  - 0.1663  87.3456 362.9399    0.1663    0.3126    0.7513    0.1698         -    cpu 614.5       0.6
+             hgb  - 0.1461  76.7139 335.5974    0.1461    0.2865    0.7076    0.1485       164    cpu  19.6       0.2
+             xgb  - 0.1329  69.7667 331.4349    0.1329    0.2791    0.7178    0.1359      1860 cuda:0  29.0       0.2

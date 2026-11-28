@@ -1,0 +1,55 @@
+loaded favorita_v1: 2,398,501 rows x 27 columns
+train rows 1,703,985 | val valid rows 259,599 | headline rows (lag_14 present) 255,453 | 22 features
+--reuse-log: 47 reusable cells in favorita_tuning_log.csv
+[1/26] fitted rf {"max_features": 0.3, "min_samples_leaf": 5}: WAPE 0.1464 NSC3:1 0.2829 | cpu fit 22s predict 0s, about 6.3 min left
+[2/26] fitted rf {"max_features": 0.3, "min_samples_leaf": 10}: WAPE 0.1480 NSC3:1 0.2875 | cpu fit 20s predict 0s, about 5.8 min left
+[3/26] fitted rf {"max_features": 0.3, "min_samples_leaf": 20}: WAPE 0.1506 NSC3:1 0.2930 | cpu fit 19s predict 0s, about 5.2 min left
+[4/26] fitted rf {"max_features": 0.3, "min_samples_leaf": 100}: WAPE 0.1613 NSC3:1 0.3138 | cpu fit 17s predict 0s, about 4.7 min left
+[5/26] reused rf {"max_features": 0.5, "min_samples_leaf": 5}: WAPE 0.1458 NSC3:1 0.2812 | from run 20261128_001017
+[6/26] reused rf {"max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1469 NSC3:1 0.2845 | from run 20261128_001017
+[7/26] reused rf {"max_features": 0.5, "min_samples_leaf": 20}: WAPE 0.1487 NSC3:1 0.2884 | from run 20261128_001017
+[8/26] reused rf {"max_features": 0.5, "min_samples_leaf": 100}: WAPE 0.1588 NSC3:1 0.3084 | from run 20261128_001017
+[9/26] reused rf {"max_features": 1.0, "min_samples_leaf": 5}: WAPE 0.1474 NSC3:1 0.2821 | from run 20261128_001017
+[10/26] reused rf {"max_features": 1.0, "min_samples_leaf": 10}: WAPE 0.1475 NSC3:1 0.2842 | from run 20261128_001017
+[11/26] reused rf {"max_features": 1.0, "min_samples_leaf": 20}: WAPE 0.1493 NSC3:1 0.2885 | from run 20261128_001017
+[12/26] reused rf {"max_features": 1.0, "min_samples_leaf": 100}: WAPE 0.1587 NSC3:1 0.3070 | from run 20261128_001017
+rf: 8 cells reused, 4 fitted
+pick rf (within 1% of the best, simplest): {"max_features": 0.5, "min_samples_leaf": 10} WAPE 0.1469
+     lowest WAPE was                      {"max_features": 0.5, "min_samples_leaf": 5} WAPE 0.1458
+refitting the winner rf {"max_features": 0.5, "min_samples_leaf": 10} (its score was reused from the log)
+saved rf: preds, favorita_rf.joblib (230 MB), importance, results row
+[13/26] reused xgb {"max_depth": 6, "objective": "reg:squarederror"}: WAPE 0.1488 NSC3:1 0.2884 trees 221 | from run 20261128_011249
+[14/26] reused xgb {"max_depth": 8, "objective": "reg:squarederror"}: WAPE 0.1461 NSC3:1 0.2835 trees 80 | from run 20261128_011249
+xgb device: cuda
+/home/asicuser1/Desktop/ml_project/.venv/lib64/python3.11/site-packages/xgboost/core.py:751: UserWarning: [11:25:24] WARNING: /__w/xgboost/xgboost/src/common/error_msg.cc:62: Falling back to prediction using DMatrix due to mismatched devices. This might lead to higher memory usage and slower performance. XGBoost is running on: cuda:0, while the input data is on: cpu.
+Potential solutions:
+- Use a data structure that matches the device ordinal in the booster.
+- Set the device for booster before call to inplace_predict.
+
+This warning will only be shown once.
+
+  return func(**kwargs)
+[15/26] fitted xgb {"max_depth": 10, "objective": "reg:squarederror"}: WAPE 0.1453 NSC3:1 0.2817 trees 72 | cuda:0 fit 3s predict 0s, about 2.5 min left
+[16/26] fitted xgb {"max_depth": 12, "objective": "reg:squarederror"}: WAPE 0.1432 NSC3:1 0.2789 trees 69 | cuda:0 fit 3s predict 0s, about 1.9 min left
+[17/26] reused xgb {"max_depth": 6, "objective": "reg:absoluteerror"}: WAPE 0.1353 NSC3:1 0.2814 trees 2257 | from run 20261128_011249
+[18/26] reused xgb {"max_depth": 8, "objective": "reg:absoluteerror"}: WAPE 0.1329 NSC3:1 0.2791 trees 1860 | from run 20261128_011249
+[19/26] fitted xgb {"max_depth": 10, "objective": "reg:absoluteerror"}: WAPE 0.1323 NSC3:1 0.2800 trees 866 | cuda:0 fit 20s predict 0s, about 1.8 min left
+[20/26] fitted xgb {"max_depth": 12, "objective": "reg:absoluteerror"}: WAPE 0.1322 NSC3:1 0.2792 trees 795 | cuda:0 fit 27s predict 0s, about 1.7 min left
+xgb: 4 cells reused, 4 fitted
+saved xgb: preds, favorita_xgb.joblib (31 MB), importance, results row
+[21/26] reused hgb {"loss": "squared_error", "max_leaf_nodes": 31}: WAPE 0.1463 NSC3:1 0.2883 trees 283 | from run 20261128_011249
+[22/26] reused hgb {"loss": "squared_error", "max_leaf_nodes": 63}: WAPE 0.1461 NSC3:1 0.2865 trees 164 | from run 20261128_011249
+[23/26] fitted hgb {"loss": "squared_error", "max_leaf_nodes": 127}: WAPE 0.1449 NSC3:1 0.2822 trees 175 | cpu fit 23s predict 0s, about 0.3 min left
+[24/26] reused hgb {"loss": "absolute_error", "max_leaf_nodes": 31}: WAPE 0.1559 NSC3:1 0.3406 trees 415 | from run 20261128_011249
+[25/26] reused hgb {"loss": "absolute_error", "max_leaf_nodes": 63}: WAPE 0.1484 NSC3:1 0.3187 trees 462 | from run 20261128_011249
+[26/26] fitted hgb {"loss": "absolute_error", "max_leaf_nodes": 127}: WAPE 0.1382 NSC3:1 0.2899 trees 606 | cpu fit 70s predict 1s
+hgb: 4 cells reused, 2 fitted
+saved hgb: preds, favorita_hgb.joblib (3 MB), no importance file (the estimator has no feature_importances_), results row
+
+Val, headline rows (q = yhat). Baseline NSC is 3:1. fit_s / predict_s in seconds.
+           model  K   WAPE      MAE     RMSE  NSC_1to1  NSC_3to1  NSC_9to1  WAPE_all best_iter device fit_s predict_s
+baseline naive14  - 0.2174 114.1623 507.4917         -    0.4302         -         -         -      -     -         -
+baseline wkmean4  - 0.1924 101.0270 440.2790         -    0.3883         -         -         -      -     -         -
+              rf  - 0.1469  77.1180 348.3657    0.1469    0.2845    0.6975    0.1500         -    cpu  35.5       0.3
+             hgb  - 0.1382  72.5537 343.3895    0.1382    0.2899    0.7451    0.1415       606    cpu  70.2       0.6
+             xgb  - 0.1322  69.4318 329.8716    0.1322    0.2792    0.7202    0.1350       795 cuda:0  27.4       0.1

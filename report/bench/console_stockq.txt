@@ -1,0 +1,29 @@
+loaded favorita_v1: 2,398,501 rows x 27 columns
+train rows 1,703,985 | val valid rows 259,599 | headline rows 255,453 | 22 features | fits: 3 alphas x 3 depths
+xgb device: cuda
+/home/asicuser1/Desktop/ml_project/.venv/lib64/python3.11/site-packages/xgboost/core.py:751: UserWarning: [12:55:00] WARNING: /__w/xgboost/xgboost/src/common/error_msg.cc:62: Falling back to prediction using DMatrix due to mismatched devices. This might lead to higher memory usage and slower performance. XGBoost is running on: cuda:0, while the input data is on: cpu.
+Potential solutions:
+- Use a data structure that matches the device ordinal in the booster.
+- Set the device for booster before call to inplace_predict.
+
+This warning will only be shown once.
+
+  return func(**kwargs)
+[1/9] alpha 0.5 depth 10: NSC 1:1 0.1343 coverage 0.559 trees 1225 | cuda:0 fit 28s, about 3.8 min left
+[2/9] alpha 0.5 depth 12: NSC 1:1 0.1329 coverage 0.562 trees 612 | cuda:0 fit 23s, about 3.0 min left
+[3/9] alpha 0.5 depth 14: NSC 1:1 0.1332 coverage 0.560 trees 533 | cuda:0 fit 30s, about 2.7 min left
+saved xgbq50: best depth 12, preds/favorita_xgbq50_val.parquet
+[4/9] alpha 0.75 depth 10: NSC 3:1 0.2409 coverage 0.751 trees 536 | cuda:0 fit 14s, about 2.0 min left
+[5/9] alpha 0.75 depth 12: NSC 3:1 0.2394 coverage 0.750 trees 336 | cuda:0 fit 15s, about 1.5 min left
+[6/9] alpha 0.75 depth 14: NSC 3:1 0.2409 coverage 0.742 trees 415 | cuda:0 fit 26s, about 1.1 min left
+saved xgbq75: best depth 12, preds/favorita_xgbq75_val.parquet
+[7/9] alpha 0.9 depth 10: NSC 9:1 0.4001 coverage 0.889 trees 276 | cuda:0 fit 9s, about 0.7 min left
+[8/9] alpha 0.9 depth 12: NSC 9:1 0.4109 coverage 0.891 trees 127 | cuda:0 fit 9s, about 0.3 min left
+[9/9] alpha 0.9 depth 14: NSC 9:1 0.4175 coverage 0.892 trees 100 | cuda:0 fit 12s
+saved xgbq90: best depth 10, preds/favorita_xgbq90_val.parquet
+
+Quantile XGBoost stock (q = prediction) vs the xgb k-scan, val headline rows
+ alpha ratio  best_depth  trees    nsc  coverage  coverage_w   fit_s  kscan_xgb_best_k  kscan_xgb_nsc  kscan_xgb_nsc_k1
+0.5000   1:1          12    612 0.1329    0.5621      0.5161 22.9200            1.0000         0.1322            0.1322
+0.7500   3:1          12    336 0.2394    0.7501      0.7106 14.8500            1.1000         0.2407            0.2792
+0.9000   9:1          10    276 0.4001    0.8894      0.8605  8.8200            1.2000         0.4167            0.7202

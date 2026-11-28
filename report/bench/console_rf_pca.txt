@@ -1,0 +1,25 @@
+nohup: ignoring input
+loaded favorita_v1: 2,398,501 rows x 27 columns
+train rows 1,703,985 | val valid rows 259,599 | headline rows (lag_14 present) 255,453 | 22 features
+[1/12] rf {"max_features": 0.5, "min_samples_leaf": 5}: WAPE 0.1458 NSC3:1 0.2812 | fit 38s predict 0s, about 7.0 min left
+[2/12] rf {"max_features": 0.5, "min_samples_leaf": 10}: WAPE 0.1469 NSC3:1 0.2845 | fit 36s predict 0s, about 6.2 min left
+[3/12] rf {"max_features": 0.5, "min_samples_leaf": 20}: WAPE 0.1487 NSC3:1 0.2884 | fit 34s predict 0s, about 5.5 min left
+[4/12] rf {"max_features": 0.5, "min_samples_leaf": 100}: WAPE 0.1588 NSC3:1 0.3084 | fit 30s predict 0s, about 4.6 min left
+[5/12] rf {"max_features": 1.0, "min_samples_leaf": 5}: WAPE 0.1474 NSC3:1 0.2821 | fit 70s predict 0s, about 4.9 min left
+[6/12] rf {"max_features": 1.0, "min_samples_leaf": 10}: WAPE 0.1475 NSC3:1 0.2842 | fit 73s predict 0s, about 4.7 min left
+[7/12] rf {"max_features": 1.0, "min_samples_leaf": 20}: WAPE 0.1493 NSC3:1 0.2885 | fit 71s predict 0s, about 4.2 min left
+[8/12] rf {"max_features": 1.0, "min_samples_leaf": 100}: WAPE 0.1587 NSC3:1 0.3070 | fit 62s predict 0s, about 3.5 min left
+saved rf: preds, favorita_rf.joblib (435 MB), importance, results row
+[9/12] pca_rf {"K": 2, "max_features": 0.5, "min_samples_leaf": 5}: WAPE 0.1531 NSC3:1 0.2914 | fit 24s predict 0s, about 2.5 min left
+[10/12] pca_rf {"K": 3, "max_features": 0.5, "min_samples_leaf": 5}: WAPE 0.1518 NSC3:1 0.2900 | fit 31s predict 0s, about 1.6 min left
+[11/12] pca_rf {"K": 5, "max_features": 0.5, "min_samples_leaf": 5}: WAPE 0.1498 NSC3:1 0.2881 | fit 37s predict 0s, about 0.8 min left
+[12/12] pca_rf {"K": 9, "max_features": 0.5, "min_samples_leaf": 5}: WAPE 0.1501 NSC3:1 0.2888 | fit 53s predict 0s
+saved pca_rf: preds, favorita_pca_rf.joblib (435 MB), importance, results row
+
+Val, headline rows (q = yhat). Baseline NSC is 3:1.
+           model    K   WAPE      MAE     RMSE  NSC_1to1  NSC_3to1  NSC_9to1  WAPE_all
+baseline naive14    - 0.2174 114.1623 507.4917         -    0.4302         -         -
+baseline wkmean4    - 0.1924 101.0270 440.2790         -    0.3883         -         -
+              rf None 0.1458  76.5400 344.0605    0.1458    0.2812    0.6875    0.1487
+          pca_rf    5 0.1498  78.6646 349.4457    0.1498    0.2881    0.7030    0.1525
+    pca_rf (K=9)    9 0.1501  78.8132 351.7894    0.1501    0.2888    0.7048    0.1529
