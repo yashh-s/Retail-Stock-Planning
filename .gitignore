@@ -5,16 +5,16 @@ __pycache__/
 .ipynb_checkpoints/
 
 # Data and big outputs: each person regenerates them with the scripts
-data/raw/*
-data/features/*
-data/interim/*
-models/*
-preds/*
-!data/raw/.gitkeep
-!data/features/.gitkeep
-!data/interim/.gitkeep
-!models/.gitkeep
-!preds/.gitkeep
+pipeline/datasets/*/raw/*
+pipeline/datasets/*/interim/*
+pipeline/datasets/*/features/*
+pipeline/datasets/*/preds/*
+pipeline/datasets/*/models/*
+!pipeline/datasets/*/raw/.gitkeep
+!pipeline/datasets/*/interim/.gitkeep
+!pipeline/datasets/*/features/.gitkeep
+!pipeline/datasets/*/preds/.gitkeep
+!pipeline/datasets/*/models/.gitkeep
 
 # OS / editor
 .DS_Store
@@ -22,4 +22,4 @@ Thumbs.db
 .vscode/
 
 # Quick-run outputs (not reportable)
-report/bench/*quick*
+pipeline/datasets/*/results/*quick*
