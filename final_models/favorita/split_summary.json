@@ -1,0 +1,34 @@
+{
+  "T": 1688,
+  "n_test": 169,
+  "n_val": 169,
+  "train_start": "2013-01-01",
+  "train_end": "2016-09-11",
+  "val_start": "2016-09-12",
+  "val_end": "2017-02-27",
+  "test_start": "2017-02-28",
+  "test_end": "2017-08-15",
+  "rows_by_split": {
+    "test": {
+      "rows": 266851,
+      "valid": 266851
+    },
+    "train": {
+      "rows": 2131650,
+      "valid": 1703985
+    },
+    "val": {
+      "rows": 266851,
+      "valid": 259599
+    }
+  },
+  "invalid_by_rule": {
+    "rule0_closed_day": 14211,
+    "rule1_before_first_sale": 283155,
+    "rule2_store_closed": 123673,
+    "rule3_chain_gap": 324588
+  },
+  "n_series": 1579,
+  "n_series_excluded": 0,
+  "excluded_series": []
+}

@@ -1,0 +1,49 @@
+frozen settings: 9 models (ctrl_rf, dt, pca_rf, rf, xgb, hgb, ctrl_xgb, pca_xgb, ada); quantile [('xgbq50', 12, 612), ('xgbq75', 12, 336), ('xgbq90', 6, 1359)]
+loaded favorita_v1: 2,398,501 rows x 27 columns
+ctrl_rf: favorita_ctrl_rf.joblib was pickled before the reorg; old module names mapped: pca_block -> pipeline.benchmark.pca_block
+pca_rf: favorita_pca_rf.joblib was pickled before the reorg; old module names mapped: pca_block -> pipeline.benchmark.pca_block
+ctrl_xgb: favorita_ctrl_xgb.joblib was pickled before the reorg; old module names mapped: pca_block -> pipeline.benchmark.pca_block
+pca_xgb: favorita_pca_xgb.joblib was pickled before the reorg; old module names mapped: pca_block -> pipeline.benchmark.pca_block
+xgb device: cuda
+refit xgbq50 (alpha 0.5, depth 12, 612 trees) in 19s
+refit xgbq75 (alpha 0.75, depth 12, 336 trees) in 12s
+refit xgbq90 (alpha 0.9, depth 6, 1359 trees) in 16s
+
+gate passed: 80 checks, largest |diff| 9.87e-08 (tolerance 0.0001)
+loaded favorita_v1: 266,851 rows x 27 columns
+TEST rows (valid): 266,851
+headline rows (valid with lag_14): 266,851
+live check passed: xgb.joblib alone reproduces the saved yhat of 100 random rows of features_test.parquet (max |diff| 0.00e+00, tolerance 1e-06)
+
+size of /home/asicuser1/Desktop/ml_project/final_models/favorita: 58.3 MB tracked in git (19 files; all files 96.7 MB); largest: xgb.joblib 27.9 MB, model_test_yhat.parquet 14.6 MB, features_test.parquet 8.2 MB, policy_test_preds.parquet 7.2 MB
+test run written to /home/asicuser1/Desktop/ml_project/final_models/favorita; full per-model predictions in /home/asicuser1/Desktop/ml_project/pipeline/datasets/favorita/preds; lock .test_done written
+
+Summary (test, headline rows, n=266,851). NSC: A = q=yhat, B = q=k*yhat (val k); the files hold all 6 ratios
+           WAPE  WAPE_all  NSC 1:1 A  NSC 1:1 B  NSC 3:1 A  NSC 3:1 B  NSC 9:1 A  NSC 9:1 B
+model                                                                                      
+ctrl_rf  0.1352    0.1352     0.1352     0.1337     0.2663     0.2414     0.6598     0.4148
+dt       0.1496    0.1496     0.1496     0.1487     0.2963     0.2664     0.7363     0.4524
+pca_rf   0.1397    0.1397     0.1397     0.1398     0.2755     0.2469     0.6829     0.4163
+rf       0.1352    0.1352     0.1352     0.1337     0.2662     0.2415     0.6589     0.4150
+xgb      0.1290    0.1290     0.1290     0.1290     0.2934     0.2354     0.7868     0.4103
+hgb      0.1306    0.1306     0.1306     0.1306     0.2922     0.2383     0.7769     0.4107
+ctrl_xgb 0.1301    0.1301     0.1301     0.1301     0.2948     0.2372     0.7889     0.4107
+pca_xgb  0.1369    0.1369     0.1369     0.1369     0.3098     0.2462     0.8286     0.4180
+ada      0.1368    0.1368     0.1368     0.1359     0.2748     0.2456     0.6886     0.4208
+naive14  0.1921    0.1921     0.1921     0.1913     0.3852     0.3467     0.9648     0.5970
+wkmean4  0.1551    0.1551     0.1551     0.1530     0.3105     0.2843     0.7767     0.4925
+
+Quantile models (method C, alpha = tau):
+ model ratio   WAPE    NSC  coverage  coverage_w
+xgbq50   1:1 0.1293 0.1293    0.5311      0.4639
+xgbq75   3:1 0.1425 0.2423    0.7342      0.6589
+xgbq90   9:1 0.1948 0.4235    0.8769      0.8181
+policy   9:1 0.1948 0.4235    0.8769      0.8181
+
+Policy:
+source_model method ratio      k    NSC  coverage  coverage_w  n_rows
+         xgb      B   1:1 1.0000 0.1290    0.5281      0.4581  266851
+         xgb      B   3:1 1.1000 0.2354    0.6630      0.7261  266851
+      xgbq90      C   9:1      - 0.4235    0.8769      0.8181  266851
+
+done in 76s
