@@ -1,0 +1,22 @@
+nohup: ignoring input
+loaded favorita_v1: 2,398,501 rows x 27 columns
+train rows 1,703,985 | val valid rows 259,599 | headline rows (lag_14 present) 255,453 | 22 features
+--reuse-log: 68 reusable cells in favorita_tuning_log.csv
+[1/10] fitted ada {"learning_rate": 0.05, "max_depth": 10}: WAPE 0.1633 NSC3:1 0.3161 | cpu fit 635s predict 1s, about 63.6 min left
+[2/10] reused ada {"learning_rate": 0.1, "max_depth": 10}: WAPE 0.1663 NSC3:1 0.3126 | from run 20261128_011249
+[3/10] reused ada {"learning_rate": 0.5, "max_depth": 10}: WAPE 0.1865 NSC3:1 0.3087 | from run 20261128_011249
+[4/10] reused ada {"learning_rate": 1.0, "max_depth": 10}: WAPE 0.2120 NSC3:1 0.3155 | from run 20261128_011249
+[5/10] fitted ada {"learning_rate": 1.5, "max_depth": 10}: WAPE 0.2877 NSC3:1 0.3759 | cpu fit 360s predict 1s, about 41.5 min left
+[6/10] fitted ada {"learning_rate": 0.05, "max_depth": 14}: WAPE 0.1530 NSC3:1 0.2973 | cpu fit 799s predict 1s, about 39.9 min left
+[7/10] fitted ada {"learning_rate": 0.1, "max_depth": 14}: WAPE 0.1527 NSC3:1 0.2945 | cpu fit 791s predict 1s, about 32.4 min left
+[8/10] fitted ada {"learning_rate": 0.5, "max_depth": 14}: WAPE 0.1572 NSC3:1 0.2913 | cpu fit 738s predict 1s, about 22.2 min left
+[9/10] fitted ada {"learning_rate": 1.0, "max_depth": 14}: WAPE 0.1600 NSC3:1 0.2874 | cpu fit 612s predict 1s, about 10.9 min left
+[10/10] fitted ada {"learning_rate": 1.5, "max_depth": 14}: WAPE 0.1730 NSC3:1 0.2911 | cpu fit 445s predict 1s
+ada: 3 cells reused, 7 fitted
+saved ada: preds, favorita_ada.joblib (5 MB), importance, results row
+
+Val, headline rows (q = yhat). Baseline NSC is 3:1. fit_s / predict_s in seconds.
+           model  K   WAPE      MAE     RMSE  NSC_1to1  NSC_3to1  NSC_9to1  WAPE_all best_iter device fit_s predict_s
+baseline naive14  - 0.2174 114.1623 507.4917         -    0.4302         -         -         -      -     -         -
+baseline wkmean4  - 0.1924 101.0270 440.2790         -    0.3883         -         -         -      -     -         -
+             ada  - 0.1527  80.1939 349.7904    0.1527    0.2945    0.7197    0.1557         -    cpu 791.1       0.8
