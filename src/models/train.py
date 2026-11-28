@@ -3,6 +3,7 @@
 Run from anywhere:
   python src/models/train.py --dataset favorita_v1 --models rf pca_rf
         [--quick] [--encoding codes|onehot] [--n-jobs -1] [--data-file PATH] [--reuse-log]
+        [--refit-capped MODEL:N]
 
 Input:   data/features/favorita_features_v1.parquet (only train and val rows are read)
 Best fit: lowest headline WAPE, except models with pick_tol in registry.py (rf): the simplest fit
@@ -33,6 +34,9 @@ is picked over the whole grid; if it was not fitted in this run it is refitted a
 with its logged best_iter) to get preds, model file, importance and results row. A logged row that
 lacks something needed (a score, or best_iter for hgb/xgb) is refitted, not reused.
 Without the flag nothing is reused.
+--refit-capped MODEL:N (e.g. hgb:900, with --reuse-log): a logged cell of that model whose best_iter is
+N or more is not reused but refitted (it hit an old tree cap); prints "refit (hit old cap)". Other models
+are unaffected. Without --reuse-log it has no effect, since nothing is reused then.
 
 If a model fails, its traceback is printed and the run goes on with the next model (models that
 depend on it are skipped); the script then exits with code 1.
@@ -269,7 +273,13 @@ def fit_model(name, spec, enc, tag, base, feat, train, val, y_tr, y_va, head, ar
     def reusable(params):
         # A hook model needs its best_iter to be reused (and refitted); without it the cell is refitted
         r = (reuse or {}).get((tag, enc, canon(params)))
+        if r and name == args.cap_model and r.get("best_iter") is not None and r["best_iter"] >= args.cap_n:
+            return None                               # hit the old tree cap: refit (see hit_cap)
         return r if r and not (spec.get("fit") and r.get("best_iter") is None) else None
+
+    def hit_cap(params):
+        r = (reuse or {}).get((tag, enc, canon(params)))
+        return bool(r) and name == args.cap_model and r.get("best_iter") is not None and r["best_iter"] >= args.cap_n
 
     if reuse is not None:
         progress["to_fit"] -= sum(reusable(p) is not None for p in points)
@@ -289,6 +299,9 @@ def fit_model(name, spec, enc, tag, base, feat, train, val, y_tr, y_va, head, ar
             cand = {"WAPE": row["WAPE"], "row": row, "params": params, "est": None, "pca": None,
                     "yhat": None, "cols": None, "enc": enc, "K": row["K"]}
         else:
+            if hit_cap(params):
+                print(f"{head_txt} refit (hit old cap) {tag} {json.dumps(params, sort_keys=True)}: logged best_iter "
+                      f"{int(reuse[(tag, enc, canon(params))]['best_iter'])} >= {args.cap_n}")
             cand = fit_cell(spec, enc, tag, params, ctx, *fitargs)
             row = cand["row"]
             append_log(log_path, row)                 # written now, so a crash loses nothing
@@ -356,9 +369,20 @@ def main(argv=None):
                     help="default: the model's encoding in registry.py (codes)")
     ap.add_argument("--n-jobs", type=int, default=-1)
     ap.add_argument("--data-file", default=None)
+    ap.add_argument("--refit-capped", metavar="MODEL:N", default=None,
+                    help="with --reuse-log: refit logged cells of MODEL whose best_iter >= N (hit an old tree cap)")
     ap.add_argument("--reuse-log", action="store_true",
                     help="take the scores of cells already in the tuning log instead of refitting them")
     args = ap.parse_args(argv)
+    if args.refit_capped:
+        m, _, n = args.refit_capped.partition(":")
+        if m not in REGISTRY or not n.isdigit() or int(n) < 1:
+            ap.error(f"--refit-capped expects MODEL:N with MODEL one of {list(REGISTRY)} and N >= 1, got {args.refit_capped!r}")
+        args.cap_model, args.cap_n = m, int(n)
+        if not args.reuse_log:
+            print("note: --refit-capped has no effect without --reuse-log (nothing is reused)")
+    else:
+        args.cap_model = args.cap_n = None
 
     cfg = config.DATASETS[args.dataset]
     prefix, sfx = cfg["prefix"], "_quick" if args.quick else ""

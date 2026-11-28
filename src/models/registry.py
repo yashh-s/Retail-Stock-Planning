@@ -53,7 +53,9 @@ def build_ada(params, n_jobs):
                              random_state=config.RANDOM_STATE, **p)
 
 
-def build_hgb(params, n_jobs, max_iter=1000):
+def build_hgb(params, n_jobs, max_iter=3000):
+    # 3000 trees = the same cap as XGBoost. With 1000, the (absolute_error, 255) cell used all of them
+    # and was cut off.
     # n_jobs is not used: HistGB uses all cores (OpenMP)
     return HistGradientBoostingRegressor(learning_rate=0.1, max_iter=max_iter, early_stopping=False,
                                          min_samples_leaf=100, categorical_features="from_dtype",
@@ -61,7 +63,7 @@ def build_hgb(params, n_jobs, max_iter=1000):
 
 
 def fit_hgb(params, Xtr, ytr, Xva, yva, head, n_jobs, best_iter=None):
-    """Fit 1000 trees, pick the number of trees with the lowest headline WAPE (staged_predict),
+    """Fit 3000 trees, pick the number of trees with the lowest headline WAPE (staged_predict),
     then refit with exactly that many, so the saved model is the one that was scored.
     With best_iter given, skip the search and fit that many trees."""
     if best_iter is None:
