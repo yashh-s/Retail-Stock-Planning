@@ -14,7 +14,8 @@ Frozen settings, all read from the logs/results of the val runs (nothing typed b
               smaller depth), cross-checked with <prefix>_stock_quantile.csv
 
 Steps
-  1. Load each winner from MODELS_DIR; a missing file is refitted on TRAIN rows only with its logged
+  1. Load each winner from MODELS_DIR (files pickled before the reorg load through compat_load.py, which maps the old
+     top-level module names to their new paths and refuses ambiguous ones); a missing file is refitted on TRAIN rows only with its logged
      settings (seed 42; hgb/xgb with the logged tree count, so val is not used to pick it). The three
      quantile XGBoost models (alpha 0.5, 0.75, 0.9) are always refitted on train only at their logged
      depth and tree count. val and test rows are never fitted on.
@@ -67,7 +68,7 @@ import numpy as np
 import pandas as pd
 
 from pipeline import paths
-from pipeline.benchmark import config, train
+from pipeline.benchmark import compat_load, config, train
 from pipeline.benchmark.registry import REGISTRY
 from pipeline.benchmark.stock_kscan import RATIOS, weighted_coverage
 from pipeline.benchmark.stock_quantile import ALPHAS, make_quantile
@@ -185,11 +186,15 @@ def get_bundle(w, prefix, ctx):
     tag, spec = w["model"], REGISTRY[w["model"]]
     path = config.MODELS_DIR / f"{prefix}_{tag}.joblib"
     if path.exists():
-        b = joblib.load(path)
+        seen = set()
+        b = compat_load.load(path, seen)               # files pickled before the reorg name old top-level modules
+        if seen:
+            print(f"{tag}: {path.name} was pickled before the reorg; old module names mapped: "
+                  + ", ".join(f"{m} -> {compat_load.OLD_TO_NEW[m]}" for m in sorted(seen)))
         if train.canon(b["params"]) != train.canon(w["params"]) or b.get("K") != w["K"]:
             raise SystemExit(f"{path.name} holds {b['params']} (K={b.get('K')}), the logged winner is {w['params']}; "
                              "delete the file to refit it, or fix the log")
-        return {**b, "source": "loaded", "file": str(path), "sha256": sha256(path)}
+        return {**b, "source": "loaded", "file": str(path), "sha256": sha256(path), "old_names_mapped": sorted(seen)}
     if spec.get("fit") and w["best_iter"] is None:
         raise SystemExit(f"{tag}: no saved model and no logged best_iter; refitting would have to search on val")
     print(f"{tag}: {path.name} not found, refitting on train rows only")
@@ -199,7 +204,7 @@ def get_bundle(w, prefix, ctx):
                        best_iter=w["best_iter"] if spec.get("fit") else None)
     return {"model": tag, "estimator": c["est"], "pca": c["pca"], "encoding": w["encoding"], "features": ctx["feat"],
             "columns": c["cols"], "params": w["params"], "K": w["K"], "best_iter": w["best_iter"],
-            "source": "refit", "file": None, "sha256": None}
+            "source": "refit", "file": None, "sha256": None, "old_names_mapped": []}
 
 
 def predict(b, rows):
@@ -599,6 +604,10 @@ def _run(args, cfg, prefix, out_root, lock, tmp, t0, dry):
         joblib.dump({"model": q["name"], "estimator": e, "encoding": "category", "features": feat,
                      "alpha": alpha, "ratio": q["ratio"], "max_depth": q["depth"], "trees": q["trees"],
                      "random_state": config.RANDOM_STATE, "dataset": args.dataset}, tmp / f"{q['name']}.joblib", compress=3)
+    for f in sorted(tmp.glob("*.joblib")):             # everything is dumped from the loaded objects: no old module name may survive
+        old = compat_load.modules_referenced(f) & compat_load.OLD_NAMES
+        if old:
+            raise SystemExit(f"{f.name} still refers to old module names {sorted(old)}; nothing was published")
     mode_name = "dry-run (all headline val rows stand in for test)" if dry else "test"
     (tmp / "preds_full").mkdir()
     every = [(tag, preds[tag], None) for tag in bundles] + [(q["name"], qpreds[a], None) for a, q in frozen["quant"].items()] \
@@ -625,7 +634,8 @@ def _run(args, cfg, prefix, out_root, lock, tmp, t0, dry):
                  "eval": len(ev), "eval_headline": int(head.sum()), "eval_split": split_name},
         "models": {tag: {"encoding": w["encoding"], "params": w["params"], "K": w["K"], "best_iter": w["best_iter"],
                          "logged_val_WAPE": w["logged_WAPE"], "source": bundles[tag]["source"],
-                         "file": bundles[tag]["file"], "file_sha256": bundles[tag]["sha256"]}
+                         "file": bundles[tag]["file"], "file_sha256": bundles[tag]["sha256"],
+                         "old_module_names_mapped": bundles[tag]["old_names_mapped"]}
                    for tag, w in frozen["winners"].items()},
         "quantile_models": {q["name"]: {k: v for k, v in q.items() if k != "name"} for q in frozen["quant"].values()},
         "k": {f"{m}|{r}": v["k"] for (m, r), v in frozen["kscan"].items()},

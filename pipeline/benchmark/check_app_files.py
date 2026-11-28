@@ -9,7 +9,8 @@ Checks (all problems are collected and listed; exit code 1 if there is any):
   2. the keys (series_id, date) are the same rows, in the same order, in features_test.parquet,
      model_test_yhat.parquet and policy_test_preds.parquet; series_meta.csv covers every series
   3. row counts agree with split_summary.json and manifest.json (valid test rows, headline rows, series, dates)
-  4. the live check of final_test.py is run again (xgb.joblib alone vs the saved yhat, 100 random rows, seed 42)
+  4. xgb.joblib loads with a plain joblib.load (no compat loader), as it will in the app; the live check of final_test.py
+     is run again on it (xgb.joblib alone vs the saved yhat, 100 random rows, seed 42)
   5. the size of every file; a warning when the total is over 30 MB
 Nothing is written. Never reads the test data, only the files of the folder.
 """
@@ -22,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from pipeline.benchmark import final_test as FT
+from pipeline.benchmark.compat_load import OLD_NAMES      # only the list of old module names; the compat LOADER is not used here
 from pipeline.benchmark.stock_kscan import RATIOS
 
 BUNDLE_KEYS = ["estimator", "encoding", "features", "columns", "params", "best_iter", "cat_levels"]
@@ -59,6 +61,11 @@ def run(folder):
             return False
         return df is not None
 
+    # xgb.joblib is loaded with a plain joblib.load below (no compat loader): what the app will do. Any alias of an
+    # old module name in this process would let a file with old names load anyway, so make sure there is none.
+    alias = sorted(OLD_NAMES & set(sys.modules))
+    if alias:
+        problem(f"this process has old top-level module names imported ({alias}); a plain load would not prove anything")
     manifest = read("manifest.json", lambda p: json.loads(p.read_text()))
     split = read("split_summary.json", lambda p: json.loads(p.read_text()))
     bundle = read("xgb.joblib", joblib.load)
