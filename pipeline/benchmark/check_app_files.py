@@ -11,7 +11,7 @@ Checks (all problems are collected and listed; exit code 1 if there is any):
   3. row counts agree with split_summary.json and manifest.json (valid test rows, headline rows, series, dates)
   4. xgb.joblib loads with a plain joblib.load (no compat loader), as it will in the app; the live check of final_test.py
      is run again on it (xgb.joblib alone vs the saved yhat, 100 random rows, seed 42)
-  5. the size of every file; a warning when the total is over 30 MB
+  5. the size of every file; a warning when a tracked file is over 50 MB or the tracked total is over 100 MB
 Nothing is written. Never reads the test data, only the files of the folder.
 """
 import argparse
@@ -33,7 +33,6 @@ K_TABLE_COLS = ["model", "ratio", "tau", "k", "edge", "val_nsc_at_k1", "val_nsc_
 SPLIT_KEYS = ["T", "n_test", "n_val", "train_start", "train_end", "val_start", "val_end", "test_start", "test_end",
               "rows_by_split", "n_series", "excluded_series", "n_series_excluded"]
 MANIFEST_KEYS = ["mode", "timestamp", "git", "versions", "random_state", "gate", "live_check", "rows", "models", "k", "policy"]
-IGNORED_BY_GIT = ("xgbq", "preds_full/")        # see .gitignore (and _dryrun/): not counted in the size of what is tracked
 
 
 def run(folder):
@@ -106,6 +105,9 @@ def run(folder):
             problem("xgb.joblib: columns != features (xgb has no PCA step)")
         if not isinstance(bundle.get("best_iter"), (int, np.integer)) or bundle.get("best_iter", 0) < 1:
             problem(f"xgb.joblib: best_iter {bundle.get('best_iter')!r} is not a positive integer")
+        est = bundle.get("estimator")
+        if hasattr(est, "get_booster") and (est.get_params().get("device") != "cpu" or FT.xgb_used_device(est) != "cpu"):
+            problem(f"xgb.joblib: device is {est.get_params().get('device')!r} (booster {FT.xgb_used_device(est)!r}), expected cpu")
         if bundle.get("encoding") != "category":
             problem(f"xgb.joblib: encoding {bundle.get('encoding')!r}, expected 'category'")
 
@@ -236,16 +238,12 @@ def run(folder):
              and "_dryrun" not in p.relative_to(folder).parts}
     print(f"\nFolder: {folder}  (mode: {mode or 'unknown'})")
     print(f"{'file':40s} {'MB':>8s}")
-    tracked = 0
+    total, warns = FT.size_warnings(files)
     for k, v in files.items():
-        ign = k.startswith(IGNORED_BY_GIT)
-        tracked += 0 if ign else v
-        print(f"{k:40s} {v / 1e6:8.2f}{'   (git ignores it)' if ign else ''}")
-    print(f"{'total in git':40s} {tracked / 1e6:8.2f}   (all files: {sum(files.values()) / 1e6:.2f} MB)")
-    if tracked / 1e6 > 30:
-        print(f"WARNING: {tracked / 1e6:.0f} MB tracked in git, over the 30 MB budget")
-    if any(v / 1e6 > 90 for v in files.values()):
-        print("WARNING: a single file is over 90 MB; GitHub rejects files over 100 MB")
+        print(f"{k:40s} {v / 1e6:8.2f}{'   (git ignores it)' if FT.git_ignored(k) else ''}")
+    print(f"{'total in git':40s} {total / 1e6:8.2f}   (all files: {sum(files.values()) / 1e6:.2f} MB)")
+    for w in warns:
+        print("WARNING:", w)
 
     print()
     if live:

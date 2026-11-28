@@ -46,8 +46,10 @@ Output: written to a temp folder, then renamed into place when everything succee
                             of data_prep/baselines.py)
 Live check, before anything is published (and so before the lock): reload xgb.joblib alone, predict 100 random
 rows (seed 42) of features_test.parquet exactly as predict() does, assert |diff| < 1e-6 against the saved yhat.
-All xgb predictions are made on the CPU, as the app will, so saved yhat and app yhat agree. The folder size is
-printed (warning above 30 MB).
+Every XGBoost model (xgb, ctrl_xgb, pca_xgb, xgbq*) is switched to device="cpu" right after it is loaded or refitted,
+before the gate, so every saved yhat, the live check and the app predict on the CPU; xgb.joblib is dumped with
+device="cpu". (The quantile models are still trained on the GPU if there is one.) The folder size is
+printed, with a warning when a tracked file is over 50 MB or the tracked total is over 100 MB.
 Protections: --confirm-test is required for the real run; it refuses to run when .test_done exists.
 --dry-run does the same on ALL headline VAL rows standing in for test (complete series, real file sizes),
 writes only to final_models/<dataset>/_dryrun/ (the full per-model predictions in _dryrun/preds_full/), never
@@ -69,7 +71,7 @@ import pandas as pd
 
 from pipeline import paths
 from pipeline.benchmark import compat_load, config, train
-from pipeline.benchmark.registry import REGISTRY
+from pipeline.benchmark.registry import REGISTRY, xgb_used_device
 from pipeline.benchmark.stock_kscan import RATIOS, weighted_coverage
 from pipeline.benchmark.stock_quantile import ALPHAS, make_quantile
 from pipeline.data_prep import baselines as B, features as F, metrics     # Team A
@@ -82,7 +84,8 @@ QUANT = {a: f"xgbq{round(a * 100)}" for a in ALPHAS}                       # {0.
 POLICY = {"1:1": ("xgb", "B"), "3:1": ("xgb", "B"), "9:1": ("xgbq90", "C")}
 LIVE_CHECK_ROWS = 100
 LIVE_CHECK_TOL = 1e-6
-SIZE_WARN_MB = 30
+SINGLE_FILE_WARN_MB = 50                      # warn: any single tracked file above this
+TOTAL_WARN_MB = 100                           # warn: tracked total above this
 SCORE_COLS = ["model", "method", "ratio", "k", "WAPE", "WAPE_all", "NSC", "MAE", "RMSE",
               "coverage", "coverage_w", "n_rows", "source_model"]
 
@@ -181,6 +184,18 @@ def sha256(path):
     return h.hexdigest()
 
 
+def to_cpu(est):
+    """XGBoost models predict on the CPU, as the app does, so saved yhat, live check and app all agree.
+    Sets device on the scikit-learn object and on its booster, and checks both took."""
+    if hasattr(est, "get_booster"):
+        est.set_params(device="cpu")
+        est.get_booster().set_param({"device": "cpu"})
+        if est.get_params().get("device") != "cpu" or xgb_used_device(est) != "cpu":
+            raise SystemExit(f"could not switch an XGBoost model to device=cpu (params: {est.get_params().get('device')}, "
+                             f"booster: {xgb_used_device(est)})")
+    return est
+
+
 def get_bundle(w, prefix, ctx):
     """The winner: its saved file if there is one, else a refit on train rows only."""
     tag, spec = w["model"], REGISTRY[w["model"]]
@@ -194,6 +209,7 @@ def get_bundle(w, prefix, ctx):
         if train.canon(b["params"]) != train.canon(w["params"]) or b.get("K") != w["K"]:
             raise SystemExit(f"{path.name} holds {b['params']} (K={b.get('K')}), the logged winner is {w['params']}; "
                              "delete the file to refit it, or fix the log")
+        to_cpu(b["estimator"])
         return {**b, "source": "loaded", "file": str(path), "sha256": sha256(path), "old_names_mapped": sorted(seen)}
     if spec.get("fit") and w["best_iter"] is None:
         raise SystemExit(f"{tag}: no saved model and no logged best_iter; refitting would have to search on val")
@@ -202,7 +218,7 @@ def get_bundle(w, prefix, ctx):
     fitargs = (ctx["feat"], ctx["train"], ctx["val"], ctx["y_tr"], ctx["y_va"], ctx["head"], ns, "final_test")
     c = train.fit_cell(spec, w["encoding"], tag, w["params"], {"cache": None}, *fitargs,
                        best_iter=w["best_iter"] if spec.get("fit") else None)
-    return {"model": tag, "estimator": c["est"], "pca": c["pca"], "encoding": w["encoding"], "features": ctx["feat"],
+    return {"model": tag, "estimator": to_cpu(c["est"]), "pca": c["pca"], "encoding": w["encoding"], "features": ctx["feat"],
             "columns": c["cols"], "params": w["params"], "K": w["K"], "best_iter": w["best_iter"],
             "source": "refit", "file": None, "sha256": None, "old_names_mapped": []}
 
@@ -218,7 +234,6 @@ def predict(b, rows):
         raise SystemExit(f"{b['model']}: the encoded columns differ from the ones the model was fitted on")
     est, kw = b["estimator"], {}
     if hasattr(est, "get_booster"):
-        est.get_booster().set_param({"device": "cpu"})              # predict where the app will, so yhat agrees
         if b.get("best_iter"):
             kw["iteration_range"] = (0, int(b["best_iter"]))        # the trees kept on val (as registry.fit_xgb)
     return np.clip(est.predict(Xe, **kw), 0, None)
@@ -232,7 +247,7 @@ def fit_quantile_models(quant, Xtr, ytr, n_jobs):
         t = time.time()
         est.fit(Xtr, ytr, verbose=False)
         print(f"refit {q['name']} (alpha {alpha}, depth {q['depth']}, {q['trees']} trees) in {time.time() - t:.0f}s")
-        out[alpha] = est
+        out[alpha] = to_cpu(est)                      # trained on the GPU if there is one, predicts on the CPU
     return out
 
 
@@ -402,6 +417,10 @@ def live_check(folder, seed=config.RANDOM_STATE, n=LIVE_CHECK_ROWS, tol=LIVE_CHE
     features_test.parquet with predict() (iteration_range=(0, best_iter), clip at 0), compare with the saved yhat."""
     folder = Path(folder)
     b = joblib.load(folder / "xgb.joblib")
+    est = b["estimator"]
+    if hasattr(est, "get_booster") and (est.get_params().get("device") != "cpu" or xgb_used_device(est) != "cpu"):
+        raise SystemExit(f"live check: xgb.joblib was saved with device {est.get_params().get('device')!r} "
+                         f"(booster {xgb_used_device(est)!r}); the app must get a CPU model")
     X = pd.read_parquet(folder / "features_test.parquet")
     saved = pd.read_parquet(folder / "policy_test_preds.parquet", columns=["series_id", "date", "yhat"])
     if len(X) != len(saved) or not (X["series_id"].astype(str).to_numpy() == saved["series_id"].astype(str).to_numpy()).all() \
@@ -424,15 +443,33 @@ def folder_size(path):
     return {str(p.relative_to(path)): p.stat().st_size for p in sorted(Path(path).rglob("*")) if p.is_file()}
 
 
+def git_ignored(rel):
+    """Is this file (path relative to the final_models folder) kept out of git by .gitignore?"""
+    rel = str(rel).replace("\\", "/")
+    return rel.startswith(("preds_full/", "_dryrun/")) or (rel.rsplit("/", 1)[-1].startswith("xgbq") and rel.endswith(".joblib"))
+
+
+def size_warnings(files):
+    """(tracked total in bytes, [warnings]) for {relative path: bytes}. Only files git tracks count."""
+    tracked = {k: v for k, v in files.items() if not git_ignored(k)}
+    total, warns = sum(tracked.values()), []
+    for k, v in sorted(tracked.items(), key=lambda kv: -kv[1]):
+        if v / 1e6 > SINGLE_FILE_WARN_MB:
+            warns.append(f"{k} is {v / 1e6:.0f} MB, over {SINGLE_FILE_WARN_MB} MB per file "
+                         "(GitHub warns at 50 MB and rejects files over 100 MB)")
+    if total / 1e6 > TOTAL_WARN_MB:
+        warns.append(f"{total / 1e6:.0f} MB tracked in git, over the {TOTAL_WARN_MB} MB total")
+    return total, warns
+
+
 def report_size(files, label):
-    total = sum(files.values())
-    big = sorted(files.items(), key=lambda kv: -kv[1])[:4]
-    print(f"\nsize of {label}: {total / 1e6:.1f} MB in {len(files)} files; largest: "
-          + ", ".join(f"{k} {v / 1e6:.1f} MB" for k, v in big))
-    if total / 1e6 > SIZE_WARN_MB:
-        print(f"WARNING: {total / 1e6:.0f} MB > {SIZE_WARN_MB} MB; these files are tracked in git (only xgbq*.joblib is ignored)")
-    if any(v / 1e6 > 90 for v in files.values()):
-        print("WARNING: a single file is over 90 MB; GitHub rejects files over 100 MB")
+    total, warns = size_warnings(files)
+    tracked = {k: v for k, v in files.items() if not git_ignored(k)}
+    big = sorted(tracked.items(), key=lambda kv: -kv[1])[:4]
+    print(f"\nsize of {label}: {total / 1e6:.1f} MB tracked in git ({len(tracked)} files; all files {sum(files.values()) / 1e6:.1f} MB); "
+          "largest: " + ", ".join(f"{k} {v / 1e6:.1f} MB" for k, v in big))
+    for w in warns:
+        print("WARNING:", w)
     return total
 
 
@@ -629,7 +666,7 @@ def _run(args, cfg, prefix, out_root, lock, tmp, t0, dry):
         "argv": sys.argv[1:], "git": git_info(), "versions": versions(), "random_state": config.RANDOM_STATE,
         "gate": {"tolerance": TOL, "n_checks": len(table), "max_abs_diff": float(table["diff"].abs().max()),
                  "table": table.to_dict("records")},
-        "live_check": chk, "unseen_category_rows": unseen, "models_without_importance": no_importance,
+        "live_check": chk, "xgb_predict_device": "cpu", "unseen_category_rows": unseen, "models_without_importance": no_importance,
         "rows": {"train": len(tr), "val": len(va), "val_headline": int(head_va.sum()),
                  "eval": len(ev), "eval_headline": int(head.sum()), "eval_split": split_name},
         "models": {tag: {"encoding": w["encoding"], "params": w["params"], "K": w["K"], "best_iter": w["best_iter"],
@@ -645,7 +682,7 @@ def _run(args, cfg, prefix, out_root, lock, tmp, t0, dry):
     (tmp / "manifest.json").write_text(json.dumps(manifest, indent=2, default=str))
 
     # ---- publish ----
-    shipped = {k: v for k, v in folder_size(tmp).items() if not k.startswith("preds_full")}
+    shipped = {k: v for k, v in folder_size(tmp).items() if not k.startswith("preds_full")}   # what the folder will hold
     if dry:
         report_size(shipped, "the dry run's final_models folder (about the size of the real run)")
         target = out_root / "_dryrun"
