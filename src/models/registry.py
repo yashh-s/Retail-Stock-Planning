@@ -17,10 +17,12 @@ Entry fields:
   pick_tol    (optional) None: the fit with the lowest headline WAPE is the best. A number, e.g.
               0.01: among fits within that relative distance of the lowest WAPE, take the simplest
   simple_key  (needed with pick_tol) function params -> sort key; the smallest key is the simplest
-  fit         (optional) hook fit(params, Xtr, ytr, Xva, yva, head, n_jobs) -> (estimator, yhat, extra)
-              for models that need the val rows while fitting (number of trees). head = headline
-              mask on the val rows. extra: "best_iter" (number of trees kept), "device" (used),
-              "predict_s" (time of the final val prediction). Without it: build(...).fit + predict.
+  fit         (optional) hook fit(params, Xtr, ytr, Xva, yva, head, n_jobs, best_iter=None)
+              -> (estimator, yhat, extra), for models that need the val rows while fitting (number
+              of trees). head = headline mask on the val rows. extra: "best_iter" (number of trees
+              kept), "device" (used), "predict_s" (time of the final val prediction). With best_iter
+              given (train.py --reuse-log refitting a cell whose score is already logged) the hook
+              fits exactly that many trees and does no search. Without a hook: build(...).fit + predict.
 """
 import json
 import time
@@ -58,14 +60,16 @@ def build_hgb(params, n_jobs, max_iter=1000):
                                          random_state=config.RANDOM_STATE, **params)
 
 
-def fit_hgb(params, Xtr, ytr, Xva, yva, head, n_jobs):
+def fit_hgb(params, Xtr, ytr, Xva, yva, head, n_jobs, best_iter=None):
     """Fit 1000 trees, pick the number of trees with the lowest headline WAPE (staged_predict),
-    then refit with exactly that many, so the saved model is the one that was scored."""
-    full = build_hgb(params, n_jobs).fit(Xtr, ytr)
-    Xh, yh = Xva[head], yva[head]
-    wapes = [metrics.wape(yh, np.clip(p, 0, None)) for p in full.staged_predict(Xh)]
-    best_iter = int(np.argmin(wapes)) + 1
-    del full
+    then refit with exactly that many, so the saved model is the one that was scored.
+    With best_iter given, skip the search and fit that many trees."""
+    if best_iter is None:
+        full = build_hgb(params, n_jobs).fit(Xtr, ytr)
+        Xh, yh = Xva[head], yva[head]
+        wapes = [metrics.wape(yh, np.clip(p, 0, None)) for p in full.staged_predict(Xh)]
+        best_iter = int(np.argmin(wapes)) + 1
+        del full
     # Same random_state and no early stopping: the refit grows the same first best_iter trees
     est = build_hgb(params, n_jobs, max_iter=best_iter).fit(Xtr, ytr)
     t = time.time()
@@ -100,18 +104,24 @@ def xgb_device():
     return _XGB_DEVICE
 
 
-def fit_xgb(params, Xtr, ytr, Xva, yva, head, n_jobs):
-    """Up to 3000 trees, early stopping (100 rounds, MAE) on the val headline rows."""
+def fit_xgb(params, Xtr, ytr, Xva, yva, head, n_jobs, best_iter=None):
+    """Up to 3000 trees, early stopping (100 rounds, MAE) on the val headline rows.
+    With best_iter given: exactly that many trees, no early stopping (the same first trees)."""
     import xgboost as xgb
-    est = xgb.XGBRegressor(learning_rate=0.1, n_estimators=3000, early_stopping_rounds=100, eval_metric="mae",
+    fixed = {"n_estimators": best_iter} if best_iter else {"n_estimators": 3000, "early_stopping_rounds": 100}
+    est = xgb.XGBRegressor(learning_rate=0.1, eval_metric="mae",
                            min_child_weight=100, subsample=0.8, colsample_bytree=0.8, reg_lambda=1,
                            enable_categorical=True, tree_method="hist", random_state=config.RANDOM_STATE,
-                           n_jobs=n_jobs if n_jobs > 0 else None, device=xgb_device(), **params)
-    est.fit(Xtr, ytr, eval_set=[(Xva[head], yva[head])], verbose=False)
+                           n_jobs=n_jobs if n_jobs > 0 else None, device=xgb_device(), **fixed, **params)
+    if best_iter:
+        est.fit(Xtr, ytr, verbose=False)
+        n_trees = best_iter
+    else:
+        est.fit(Xtr, ytr, eval_set=[(Xva[head], yva[head])], verbose=False)
+        n_trees = est.best_iteration + 1
     t = time.time()
-    yhat = est.predict(Xva, iteration_range=(0, est.best_iteration + 1))
-    return est, yhat, {"best_iter": est.best_iteration + 1, "device": xgb_used_device(est),
-                       "predict_s": time.time() - t}
+    yhat = est.predict(Xva, iteration_range=(0, n_trees))
+    return est, yhat, {"best_iter": n_trees, "device": xgb_used_device(est), "predict_s": time.time() - t}
 
 
 # Table order = registry order (rf, ctrl_rf, pca_rf, dt, ada, hgb, xgb)
@@ -121,7 +131,7 @@ REGISTRY = {
     # pick_tol: leaf 5 vs 10 differ by only 0.0011 WAPE, which is noise, so within 1% of the
     # best WAPE we prefer the smaller model: largest min_samples_leaf, then smallest max_features.
     "rf": {"encoding": "codes", "pca": False, "depends_on": None, "build": build_rf,
-           "grid": {"max_features": [0.5, 1.0], "min_samples_leaf": [5, 10, 20, 100]},
+           "grid": {"max_features": [0.3, 0.5, 1.0], "min_samples_leaf": [5, 10, 20, 100]},
            "pick_tol": 0.01,
            "simple_key": lambda p: (-p["min_samples_leaf"], p["max_features"])},
     # Control for pca_rf: same imputation, log1p and standardisation, no rotation. It separates
@@ -137,12 +147,13 @@ REGISTRY = {
     "dt": {"encoding": "codes", "pca": False, "depends_on": None, "build": build_dt,
            "grid": {"max_depth": [8, 14, None], "min_samples_leaf": [20, 100, 200, 500]}},
     "ada": {"encoding": "codes", "pca": False, "depends_on": None, "build": build_ada,
-            "grid": {"max_depth": [6, 10], "learning_rate": [0.1, 0.5, 1.0]}},
+            # Depth 6 was dropped (worse at every learning rate in the first pass; its 3 rows stay in the log)
+            "grid": {"max_depth": [10, 14], "learning_rate": [0.05, 0.1, 0.5, 1.0, 1.5]}},
     # hgb and xgb read pandas categories directly; the number of trees is chosen on the val headline rows
     "hgb": {"encoding": "category", "pca": False, "depends_on": None, "build": build_hgb, "fit": fit_hgb,
-            "grid": {"loss": ["squared_error", "absolute_error"], "max_leaf_nodes": [31, 63]}},
+            "grid": {"loss": ["squared_error", "absolute_error"], "max_leaf_nodes": [31, 63, 127]}},
     "xgb": {"encoding": "category", "pca": False, "depends_on": None, "build": None, "fit": fit_xgb,
-            "grid": {"objective": ["reg:squarederror", "reg:absoluteerror"], "max_depth": [6, 8]}},
+            "grid": {"objective": ["reg:squarederror", "reg:absoluteerror"], "max_depth": [6, 8, 10, 12]}},
 }
 
 

@@ -2,7 +2,7 @@
 
 Run from anywhere:
   python src/models/train.py --dataset favorita_v1 --models rf pca_rf
-        [--quick] [--encoding codes|onehot] [--n-jobs -1] [--data-file PATH]
+        [--quick] [--encoding codes|onehot] [--n-jobs -1] [--data-file PATH] [--reuse-log]
 
 Input:   data/features/favorita_features_v1.parquet (only train and val rows are read)
 Best fit: lowest headline WAPE, except models with pick_tol in registry.py (rf): the simplest fit
@@ -25,6 +25,14 @@ Time columns: fit_s = estimator fit (+ PCA fit and train transform); predict_s =
 Encoding of the table itself (features.model_input) is not timed. For models with a fit hook (hgb, xgb),
 fit_s includes choosing the number of trees on val (hgb: the full fit, staged scoring and the refit).
 best_iter = number of trees kept (hgb, xgb); device = where the model really ran.
+
+--reuse-log: a grid cell that already has a row in the tuning log (same dataset, model, encoding, params,
+and the same quick flag and row counts) takes its scores from the log instead of being fitted again
+(fits are deterministic with seed 42). Only new cells are fitted and logged (new run_id). The best cell
+is picked over the whole grid; if it was not fitted in this run it is refitted alone (for hgb and xgb
+with its logged best_iter) to get preds, model file, importance and results row. A logged row that
+lacks something needed (a score, or best_iter for hgb/xgb) is refitted, not reused.
+Without the flag nothing is reused.
 
 If a model fails, its traceback is printed and the run goes on with the next model (models that
 depend on it are skipped); the script then exits with code 1.
@@ -122,9 +130,24 @@ def run_name(name, enc):
     return name if enc == REGISTRY[name]["encoding"] else f"{name}_{enc}"
 
 
+def canon(params):
+    """Params as a canonical string: key order, and 5 vs 5.0, do not matter."""
+    norm = {k: (int(v) if isinstance(v, float) and v.is_integer() else v) for k, v in params.items()}
+    return json.dumps(norm, sort_keys=True)
+
+
+def latest_per_cell(log):
+    """One row per distinct params: the one from the latest run (the later row wins a tie)."""
+    log = log.assign(_cell=[canon(json.loads(p)) for p in log["params"]])
+    return log.sort_values("run_id", kind="stable").drop_duplicates("_cell", keep="last")
+
+
 def inherited_params(dep, enc, best, log_path):
     """Best params of the model this one depends on, run with the SAME encoding:
-    this run first, else the tuning log."""
+    this run first, else the tuning log.
+
+    From the log: the latest row of every cell of the dependency's CURRENT grid (a --reuse-log run
+    writes only its new cells, so the latest run alone is not the whole grid), then the usual pick."""
     dep_name = run_name(dep, enc)
     if dep_name in best:
         return dict(best[dep_name]["params"])
@@ -132,15 +155,38 @@ def inherited_params(dep, enc, best, log_path):
         log = pd.read_csv(log_path)
         log = log[(log["model"] == dep_name) & (log["encoding"] == enc)]
         if len(log):
-            log = log[log["run_id"] == log["run_id"].max()]        # latest run of that model
-            fits = [{"WAPE": w, "params": json.loads(p)} for w, p in zip(log["WAPE"], log["params"])]
-            picked, lowest = pick_best(fits, REGISTRY[dep])
-            if picked is not lowest:
-                print(f"inherited '{dep_name}' params from the log: {describe(picked)}; lowest WAPE was {describe(lowest)}")
-            return picked["params"]
+            cells = latest_per_cell(log)
+            if not REGISTRY[dep]["depends_on"]:
+                grid = {canon(p) for p in grid_points(REGISTRY[dep]["grid"])}
+                cells = cells[cells["_cell"].isin(grid)]          # cells no longer in the grid are not candidates
+                if len(cells) < len(grid):
+                    print(f"WARNING: the log has {len(cells)} of {len(grid)} cells of the current '{dep_name}' grid; "
+                          f"inheriting the best of those")
+            fits = [{"WAPE": w, "params": json.loads(p)} for w, p in zip(cells["WAPE"], cells["params"])]
+            if fits:
+                picked, lowest = pick_best(fits, REGISTRY[dep])
+                if picked is not lowest:
+                    print(f"inherited '{dep_name}' params from the log: {describe(picked)}; lowest WAPE was {describe(lowest)}")
+                return picked["params"]
     raise SystemExit(f"this model needs the best '{dep_name}' params, but it was not run now and "
                      f"{log_path.name} has no '{dep_name}' rows with encoding '{enc}'. "
                      f"Run it first: --models {dep}" + (f" --encoding {enc}" if enc != REGISTRY[dep]["encoding"] else ""))
+
+
+def load_reuse(log_path, args, n_train, n_head, n_val):
+    """{(model, encoding, canon params): logged row} for --reuse-log: latest row of each cell, only rows
+    from the same dataset and quick flag, scored on the same row counts, with all scores present."""
+    if not log_path.exists():
+        return {}
+    log = pd.read_csv(log_path)
+    ok = ((log["dataset"] == args.dataset) & (log["quick"].astype(str) == str(args.quick)) &
+          (log["n_train_rows"] == n_train) & (log["rows_headline"] == n_head) & (log["rows_val"] == n_val) &
+          log[METRIC_COLS].notna().all(axis=1))
+    out = {}
+    for (model, enc), g in log[ok].groupby(["model", "encoding"]):
+        for _, r in latest_per_cell(g).iterrows():
+            out[(model, enc, r["_cell"])] = {k: (None if pd.isna(v) else v) for k, v in r.drop("_cell").items()}
+    return out
 
 
 def update_results(path, row):
@@ -180,58 +226,103 @@ def fit_pred(spec, est_params, Xtr, ytr, Xva, n_jobs):
     return est, yhat, fit_s, time.time() - t
 
 
+def fit_cell(spec, enc, tag, params, ctx, feat, train, val, y_tr, y_va, head, args, run_id, best_iter=None):
+    """Fit ONE grid cell. Returns a candidate dict (est, yhat, the log row...). best_iter (hook models
+    only): fit exactly that many trees instead of searching."""
+    K = params.get("K") if spec["pca"] else None
+    est_params = {k: v for k, v in params.items() if k != "K"}
+    if ctx["cache"] is None or spec["pca"]:           # non-PCA models encode the table once
+        ctx["cache"] = prepare(spec, enc, feat, train, val, K)
+    Xtr, Xva, pca, pca_s = ctx["cache"]
+    if spec.get("fit"):                               # hgb, xgb: the hook also chooses the number of trees
+        t = time.time()
+        est, yhat, extra = spec["fit"](est_params, Xtr, y_tr, Xva, y_va, head, args.n_jobs, best_iter=best_iter)
+        extra = dict(extra)
+        pred_s = extra.pop("predict_s", 0.0)
+        fit_s = time.time() - t - pred_s
+        yhat = np.clip(yhat, 0, None)                 # sales are never negative
+    else:
+        est, yhat, fit_s, pred_s = fit_pred(spec, est_params, Xtr, y_tr, Xva, args.n_jobs)
+        extra = {}
+    m = evaluate(y_va, yhat, head)
+    row = {"run_id": run_id, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "dataset": args.dataset,
+           "model": tag, "encoding": enc, "K": K, "params": json.dumps(params, sort_keys=True), **m,
+           "fit_s": round(fit_s + pca_s, 2), "predict_s": round(pred_s, 2),
+           "n_train_rows": len(train), "n_features": Xtr.shape[1], "rows_headline": int(head.sum()),
+           "rows_val": len(val), "quick": args.quick,
+           "n_leaves": est.get_n_leaves() if hasattr(est, "get_n_leaves") else None,
+           "tree_depth": est.get_depth() if hasattr(est, "get_depth") else None,
+           "best_iter": None, "device": "cpu", **extra}
+    return {"WAPE": m["WAPE"], "row": row, "params": params, "est": est, "pca": pca,
+            "yhat": yhat, "cols": list(Xtr.columns), "enc": enc, "K": K}
+
+
 def fit_model(name, spec, enc, tag, base, feat, train, val, y_tr, y_va, head, args,
-              run_id, log_path, res_path, prefix, sfx, run_rows, progress):
-    """Fit every grid point of one model, pick the best, save it. Returns the picked fit."""
-    cache = None                                      # non-PCA models encode the table once
+              run_id, log_path, res_path, prefix, sfx, run_rows, progress, reuse=None):
+    """Fit (or, with --reuse-log, take from the log) every grid cell of one model, pick the best, save it.
+    Returns the picked fit."""
+    ctx = {"cache": None}
+    fitargs = (feat, train, val, y_tr, y_va, head, args, run_id)
     cands = []                                        # fits that could still be picked (see pick_best)
-    for point in grid_points(spec["grid"]):
-        params = {**base, **point}
+    points = [{**base, **point} for point in grid_points(spec["grid"])]
+
+    def reusable(params):
+        # A hook model needs its best_iter to be reused (and refitted); without it the cell is refitted
+        r = (reuse or {}).get((tag, enc, canon(params)))
+        return r if r and not (spec.get("fit") and r.get("best_iter") is None) else None
+
+    if reuse is not None:
+        progress["to_fit"] -= sum(reusable(p) is not None for p in points)
+    n_reused = 0
+    for params in points:
         K = params.get("K") if spec["pca"] else None
-        est_params = {k: v for k, v in params.items() if k != "K"}
-        if cache is None or spec["pca"]:
-            cache = prepare(spec, enc, feat, train, val, K)
-        Xtr, Xva, pca, pca_s = cache
-        if spec.get("fit"):                           # hgb, xgb: the hook also chooses the number of trees
-            t = time.time()
-            est, yhat, extra = spec["fit"](est_params, Xtr, y_tr, Xva, y_va, head, args.n_jobs)
-            extra = dict(extra)
-            pred_s = extra.pop("predict_s", 0.0)
-            fit_s = time.time() - t - pred_s
-            yhat = np.clip(yhat, 0, None)             # sales are never negative
+        progress["cell"] += 1
+        head_txt = f"[{progress['cell']}/{progress['cells']}]"
+        r = reusable(params)
+        if r:                                         # take the scores from the log, no fit
+            n_reused += 1
+            row = {**r, "K": None if r.get("K") is None else int(r["K"]),
+                   "best_iter": None if r.get("best_iter") is None else int(r["best_iter"])}
+            trees = f" trees {row['best_iter']}" if row["best_iter"] is not None else ""
+            print(f"{head_txt} reused {tag} {json.dumps(params, sort_keys=True)}: WAPE {row['WAPE']:.4f} "
+                  f"NSC3:1 {row['NSC_3to1']:.4f}{trees} | from run {row['run_id']}")
+            cand = {"WAPE": row["WAPE"], "row": row, "params": params, "est": None, "pca": None,
+                    "yhat": None, "cols": None, "enc": enc, "K": row["K"]}
         else:
-            est, yhat, fit_s, pred_s = fit_pred(spec, est_params, Xtr, y_tr, Xva, args.n_jobs)
-            extra = {}
-        m = evaluate(y_va, yhat, head)
-        row = {"run_id": run_id, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "dataset": args.dataset,
-               "model": tag, "encoding": enc, "K": K, "params": json.dumps(params, sort_keys=True), **m,
-               "fit_s": round(fit_s + pca_s, 2), "predict_s": round(pred_s, 2),
-               "n_train_rows": len(train), "n_features": Xtr.shape[1], "rows_headline": int(head.sum()),
-               "rows_val": len(val), "quick": args.quick,
-               "n_leaves": est.get_n_leaves() if hasattr(est, "get_n_leaves") else None,
-               "tree_depth": est.get_depth() if hasattr(est, "get_depth") else None,
-               "best_iter": None, "device": "cpu", **extra}
-        append_log(log_path, row)                     # written now, so a crash loses nothing
+            cand = fit_cell(spec, enc, tag, params, ctx, *fitargs)
+            row = cand["row"]
+            append_log(log_path, row)                 # written now, so a crash loses nothing
+            progress["fitted"] += 1
+            progress["spent"] += row["fit_s"] + row["predict_s"]
+            left = progress["to_fit"] - progress["fitted"]
+            eta = f", about {progress['spent'] / progress['fitted'] * left / 60:.1f} min left" if left > 0 else ""
+            trees = f" trees {row['best_iter']}" if row["best_iter"] is not None else ""
+            print(f"{head_txt} fitted {tag} {json.dumps(params, sort_keys=True)}: WAPE {row['WAPE']:.4f} "
+                  f"NSC3:1 {row['NSC_3to1']:.4f}{trees} | {row['device']} fit {row['fit_s']:.0f}s "
+                  f"predict {row['predict_s']:.0f}s{eta}")
         run_rows.append(row)
-        progress["done"] += 1
-        progress["spent"] += fit_s + pca_s + pred_s
-        done, n_fits = progress["done"], progress["n_fits"]
-        eta = f", about {progress['spent'] / done * (n_fits - done) / 60:.1f} min left" if done < n_fits else ""
-        trees = f" trees {row['best_iter']}" if row["best_iter"] is not None else ""
-        print(f"[{done}/{n_fits}] {tag} {json.dumps(params, sort_keys=True)}: WAPE {m['WAPE']:.4f} "
-              f"NSC3:1 {m['NSC_3to1']:.4f}{trees} | {row['device']} fit {row['fit_s']:.0f}s predict {pred_s:.0f}s{eta}")
-        cands.append({"WAPE": m["WAPE"], "row": row, "params": params, "est": est, "pca": pca,
-                      "yhat": yhat, "cols": list(Xtr.columns), "enc": enc, "K": K})
+        cands.append(cand)
         # Keep only fits that can still be picked (the lowest WAPE only goes down), to save memory
         limit = min(c["WAPE"] for c in cands) * (1 + (spec.get("pick_tol") or 0))
         cands = [c for c in cands if c["WAPE"] <= limit]
-        del est, yhat
+        del cand
+    if reuse is not None:
+        print(f"{tag}: {n_reused} cells reused, {len(points) - n_reused} fitted")
 
     b, lowest = pick_best(cands, spec)
     if b is not lowest:
         print(f"pick {tag} (within {spec['pick_tol']:.0%} of the best, simplest): {describe(b)}\n"
               f"     lowest WAPE was                      {describe(lowest)}")
     cands = None
+
+    if b["est"] is None:                              # the winner came from the log: refit only this cell
+        logged = b["WAPE"]
+        print(f"refitting the winner {tag} {json.dumps(b['params'], sort_keys=True)} (its score was reused from the log)")
+        b = fit_cell(spec, enc, tag, b["params"], ctx, *fitargs,
+                     best_iter=b["row"]["best_iter"] if spec.get("fit") else None)
+        if abs(b["WAPE"] - logged) > 1e-6 * logged:
+            print(f"WARNING: the refit WAPE {b['WAPE']:.6f} differs from the logged {logged:.6f}; "
+                  f"preds and results row use the refit")
 
     # Save the best fit of this model
     pred = val[["series_id", "date", "y"]].assign(
@@ -265,6 +356,8 @@ def main(argv=None):
                     help="default: the model's encoding in registry.py (codes)")
     ap.add_argument("--n-jobs", type=int, default=-1)
     ap.add_argument("--data-file", default=None)
+    ap.add_argument("--reuse-log", action="store_true",
+                    help="take the scores of cells already in the tuning log instead of refitting them")
     args = ap.parse_args(argv)
 
     cfg = config.DATASETS[args.dataset]
@@ -303,7 +396,11 @@ def main(argv=None):
                 print(f"WARNING: {k} rows {got:,}, expected {exp[k]:,}")
 
     # Shared with fit_model for the progress line and the time estimate
-    progress = {"done": 0, "spent": 0.0, "n_fits": sum(len(grid_points(REGISTRY[m]["grid"])) for m in order)}
+    n_cells = sum(len(grid_points(REGISTRY[m]["grid"])) for m in order)
+    progress = {"cell": 0, "cells": n_cells, "fitted": 0, "to_fit": n_cells, "spent": 0.0}
+    reuse = load_reuse(log_path, args, len(train), int(head.sum()), len(val)) if args.reuse_log else None
+    if reuse is not None:
+        print(f"--reuse-log: {len(reuse)} reusable cells in {log_path.name}")
     failed = []                                       # tags of models that failed or were skipped
     # Table order follows the registry (rf, ctrl_rf, pca_rf, dt, ada, hgb, xgb)
     tags = [run_name(m, args.encoding or REGISTRY[m]["encoding"]) for m in sorted(order, key=list(REGISTRY).index)]
@@ -317,12 +414,14 @@ def main(argv=None):
         if dep in failed:
             print(f"SKIP {tag}: it depends on {dep}, which failed")
             failed.append(tag)
-            progress["n_fits"] -= len(grid_points(spec["grid"]))
+            n = len(grid_points(spec["grid"]))
+            progress["cells"] -= n
+            progress["to_fit"] -= n
             continue
         base = inherited_params(spec["depends_on"], enc, best, log_path) if spec["depends_on"] else {}
         try:
             best[tag] = fit_model(name, spec, enc, tag, base, feat, train, val, y_tr, y_va, head, args,
-                                  run_id, log_path, res_path, prefix, sfx, run_rows, progress)
+                                  run_id, log_path, res_path, prefix, sfx, run_rows, progress, reuse)
         except Exception:
             traceback.print_exc()
             print(f"FAILED {tag}: going on with the next model")

@@ -22,6 +22,16 @@ All outputs go to `report/bench/`. Setup: `requirements.txt` (Python 3.11 or 3.1
    (pca_rf reuses the best rf params, from the same run or from the tuning log; `--quick` uses 150 series
    for a test run, adds a `_quick` suffix to every output name and its numbers are not reportable).
 
+**`--reuse-log`** (optional): a grid cell that already has a row in the tuning log (same dataset, model,
+encoding and params, same `--quick` flag and row counts) takes its scores from the log instead of being
+fitted again; fits are deterministic with seed 42. Only new cells are fitted and logged (new `run_id`),
+and the best cell is picked over the whole grid with the usual rule. If the winner was not fitted in this
+run, only that cell is refitted (hgb and xgb with its logged `best_iter`) to get the preds, model file,
+importance and results row. A logged row that lacks a score or `best_iter` is refitted, not reused.
+Every cell prints `reused` or `fitted`. Without the flag nothing is reused. Use it after changing a grid.
+`ctrl_rf` and `pca_rf` take rf's best params from the same run if rf runs with them, else from the best
+cell of rf's current grid in the log (latest row of each cell).
+
 Outputs of `train.py`: `report/bench/<prefix>_tuning_log.csv`, `<prefix>_results.csv`,
 `<prefix>_<model>_importance.csv`, `preds/<prefix>_<model>_val.parquet`, `models/<prefix>_<model>.joblib`.
 Test rows are never read; only the future `final_test.py` may use them.
