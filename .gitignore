@@ -20,3 +20,6 @@ preds/*
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Quick-run outputs (not reportable)
+report/bench/*quick*

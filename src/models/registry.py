@@ -151,9 +151,9 @@ REGISTRY = {
             "grid": {"max_depth": [10, 14], "learning_rate": [0.05, 0.1, 0.5, 1.0, 1.5]}},
     # hgb and xgb read pandas categories directly; the number of trees is chosen on the val headline rows
     "hgb": {"encoding": "category", "pca": False, "depends_on": None, "build": build_hgb, "fit": fit_hgb,
-            "grid": {"loss": ["squared_error", "absolute_error"], "max_leaf_nodes": [31, 63, 127]}},
+            "grid": {"loss": ["squared_error", "absolute_error"], "max_leaf_nodes": [31, 63, 127, 255, 511]}},
     "xgb": {"encoding": "category", "pca": False, "depends_on": None, "build": None, "fit": fit_xgb,
-            "grid": {"objective": ["reg:squarederror", "reg:absoluteerror"], "max_depth": [6, 8, 10, 12]}},
+            "grid": {"objective": ["reg:squarederror", "reg:absoluteerror"], "max_depth": [6, 8, 10, 12, 14]}},
 }
 
 
