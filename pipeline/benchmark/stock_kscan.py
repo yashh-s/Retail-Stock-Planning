@@ -1,7 +1,7 @@
 """Stocking multiplier scan: how much should we stock, as a multiple of the forecast?
 
-For every model with saved val predictions, scan q = k * yhat (k = 0.80 .. 2.00, step 0.02) and find
-the k with the lowest NSC at three cost ratios c_u:c_o = 1:1, 3:1, 9:1. With an asymmetric cost the
+For every model with saved val predictions, scan q = k * yhat (k = 0.80 .. 3.00, step 0.02) and find
+the k with the lowest NSC at six cost ratios c_u:c_o = 1:1, 2:1, 3:1, 5:1, 9:1, 19:1. With an asymmetric cost the
 best stock is a quantile of demand (tau = c_u / (c_u + c_o)), not the mean forecast; k is the simplest
 way to move towards it. Reads saved val predictions only: no model fitting, no test rows, and
 train.py's outputs are never changed (q in the preds files stays q = yhat).
@@ -16,13 +16,13 @@ Output (pipeline/datasets/favorita/results/):
          <prefix>_stock_kscan.csv         one row per model and ratio: best k, NSC at k=1
                                           and at best k, relative improvement, coverage
          <prefix>_stock_kscan_curves.csv  model, ratio, k, nsc (the whole scan)
-         <prefix>_stock_kscan.png         NSC vs k for xgb, hgb, rf at the three ratios
+         <prefix>_stock_kscan.png         NSC vs k for xgb, hgb, rf at the six ratios (2 x 3 panels)
 
 NSC = (c_u * sum max(y - q, 0) + c_o * sum max(q - y, 0)) / sum y   (metrics.nsc). No rounding of q.
 Coverage: share of rows with y <= q; coverage_w_* weights each row by yhat
 (sum(yhat * [y <= q]) / sum(yhat)), so big series count more.
 Best k: lowest NSC; ties go to the k closest to 1. edge = True when best k is at the end of the scan
-(0.80 or 2.00): the real optimum may lie outside it.
+(0.80 or 3.00): the real optimum may lie outside it.
 """
 import argparse
 import numpy as np
@@ -37,8 +37,8 @@ from pipeline.data_prep import baselines as B, metrics    # Team A
 
 PREDS_DIR = config.PREDS_DIR
 MODELS = ["rf", "ctrl_rf", "pca_rf", "dt", "ada", "hgb", "xgb", "ctrl_xgb", "pca_xgb"]
-RATIOS = {"1:1": (1, 1), "3:1": (3, 1), "9:1": (9, 1)}
-KS = np.round(np.arange(0.80, 2.00 + 1e-9, 0.02), 2)         # 61 values; rounded so 1.00 is exact
+RATIOS = {"1:1": (1, 1), "2:1": (2, 1), "3:1": (3, 1), "5:1": (5, 1), "9:1": (9, 1), "19:1": (19, 1)}
+KS = np.round(np.arange(0.80, 3.00 + 1e-9, 0.02), 2)         # 111 values; rounded so 1.00 is exact
 EXPECTED_ROWS = {"favorita_v1": 255_453}
 PLOT_MODELS = {"xgb": "#4C78A8", "hgb": "#E8833A", "rf": "#54A24B"}   # fixed colour per model
 
@@ -105,7 +105,10 @@ def plot(curves, summary, path, dataset):
     if not shown:
         print("plot skipped: none of xgb, hgb, rf has preds")
         return
-    fig, axes = plt.subplots(1, len(RATIOS), figsize=(13, 4.2))
+    ncols = 3
+    nrows = -(-len(RATIOS) // ncols)
+    fig, axes = plt.subplots(nrows, ncols, figsize=(13, 4.2 * nrows), squeeze=False)
+    axes = axes.ravel()
     for ax, ratio in zip(axes, RATIOS):
         for m in shown:
             c = curves[(curves["model"] == m) & (curves["ratio"] == ratio)]
@@ -119,8 +122,11 @@ def plot(curves, summary, path, dataset):
         ax.set_xlabel("k  (q = k * yhat)")
         ax.spines[["top", "right"]].set_visible(False)
         ax.grid(axis="y", color="#e5e5e5", lw=0.8)
-    axes[0].set_ylabel("NSC on val headline rows")
+    for ax in axes[::ncols]:
+        ax.set_ylabel("NSC on val headline rows")
     axes[0].legend(frameon=False, fontsize=9)
+    for ax in axes[len(RATIOS):]:
+        ax.axis("off")
     fig.suptitle(f"Stock multiplier scan, {dataset} (dot = best k, dashed = k = 1)", fontsize=11)
     fig.tight_layout()
     fig.savefig(path, dpi=150)

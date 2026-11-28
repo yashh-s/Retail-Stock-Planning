@@ -35,14 +35,22 @@ DEPTHS = [10, 12, 14]
 RATIO_COSTS = {"1:1": (1, 1), "3:1": (3, 1), "9:1": (9, 1)}
 
 
-def fit_quantile(alpha, depth, Xtr, ytr, Xva, yva, head, n_jobs):
+def make_quantile(alpha, depth, n_jobs, trees=None):
+    """The quantile XGBoost of this script. trees=None: up to 3000 trees with early stopping (100 rounds)
+    on an eval set given to fit(). trees=N: exactly N trees, no early stopping (final_test.py refits the
+    chosen models this way: the same first N trees)."""
     import xgboost as xgb
+    fixed = {"n_estimators": trees} if trees else {"n_estimators": 3000, "early_stopping_rounds": 100}
     # The final xgb's settings (registry.fit_xgb); only the objective and its eval metric differ
-    est = xgb.XGBRegressor(objective="reg:quantileerror", quantile_alpha=alpha, eval_metric="quantile",
-                           learning_rate=0.1, n_estimators=3000, early_stopping_rounds=100, max_depth=depth,
-                           min_child_weight=100, subsample=0.8, colsample_bytree=0.8, reg_lambda=1,
-                           enable_categorical=True, tree_method="hist", random_state=config.RANDOM_STATE,
-                           n_jobs=n_jobs if n_jobs > 0 else None, device=xgb_device())
+    return xgb.XGBRegressor(objective="reg:quantileerror", quantile_alpha=alpha, eval_metric="quantile",
+                            learning_rate=0.1, max_depth=depth,
+                            min_child_weight=100, subsample=0.8, colsample_bytree=0.8, reg_lambda=1,
+                            enable_categorical=True, tree_method="hist", random_state=config.RANDOM_STATE,
+                            n_jobs=n_jobs if n_jobs > 0 else None, device=xgb_device(), **fixed)
+
+
+def fit_quantile(alpha, depth, Xtr, ytr, Xva, yva, head, n_jobs):
+    est = make_quantile(alpha, depth, n_jobs)
     t = time.time()
     est.fit(Xtr, ytr, eval_set=[(Xva[head], yva[head])], verbose=False)
     fit_s = time.time() - t

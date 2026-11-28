@@ -23,3 +23,9 @@ Thumbs.db
 
 # Quick-run outputs (not reportable)
 pipeline/datasets/*/results/*quick*
+
+# final_models/: the dry-run folder, temp folders and the quantile models (the app does not use them) stay out of git;
+# everything else, xgb.joblib included, is tracked
+final_models/**/_dryrun/
+final_models/.tmp_final_test_*/
+final_models/**/xgbq*.joblib
