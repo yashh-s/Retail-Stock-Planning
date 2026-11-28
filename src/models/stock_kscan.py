@@ -9,12 +9,17 @@ train.py's outputs are never changed (q in the preds files stays q = yhat).
 Run from anywhere:   python src/models/stock_kscan.py [--dataset favorita_v1] [--models xgb hgb rf]
 Input:   preds/<prefix>_<model>_val.parquet  (missing models are skipped)
          rows used: in_baseline & valid (the 255,453 headline rows for favorita_v1)
+         data/interim/<prefix>_split.parquet (train and val rows only) for the baselines naive14 and
+         wkmean4, computed with Team A's own functions (src/baselines.py), on val & valid rows where both
+         exist (= the headline rows); rows "baseline naive14", "baseline wkmean4" in the outputs
 Output:  report/bench/<prefix>_stock_kscan.csv         one row per model and ratio: best k, NSC at k=1
                                                         and at best k, relative improvement, coverage
          report/bench/<prefix>_stock_kscan_curves.csv  model, ratio, k, nsc (the whole scan)
          report/bench/<prefix>_stock_kscan.png         NSC vs k for xgb, hgb, rf at the three ratios
 
 NSC = (c_u * sum max(y - q, 0) + c_o * sum max(q - y, 0)) / sum y   (metrics.nsc). No rounding of q.
+Coverage: share of rows with y <= q; coverage_w_* weights each row by yhat
+(sum(yhat * [y <= q]) / sum(yhat)), so big series count more.
 Best k: lowest NSC; ties go to the k closest to 1. edge = True when best k is at the end of the scan
 (0.80 or 2.00): the real optimum may lie outside it.
 """
@@ -26,7 +31,8 @@ matplotlib.use("Agg")                       # no display needed
 import matplotlib.pyplot as plt
 
 import config
-import metrics                              # Team A (src/ is on sys.path via config)
+import baselines as B                       # Team A (src/ is on sys.path via config)
+import metrics
 
 PREDS_DIR = config.ROOT / "preds"
 MODELS = ["rf", "ctrl_rf", "pca_rf", "dt", "ada", "hgb", "xgb", "ctrl_xgb", "pca_xgb"]
@@ -37,9 +43,23 @@ PLOT_MODELS = {"xgb": "#4C78A8", "hgb": "#E8833A", "rf": "#54A24B"}   # fixed co
 
 
 def load(path):
-    d = pd.read_parquet(path, columns=["y", "yhat", "valid", "in_baseline"])
+    d = pd.read_parquet(path, columns=["series_id", "date", "y", "yhat", "valid", "in_baseline"])
     d = d[d["in_baseline"] & d["valid"]]
-    return d["y"].to_numpy(float), d["yhat"].to_numpy(float)
+    return d["y"].to_numpy(float), d["yhat"].to_numpy(float), d[["series_id", "date"]]
+
+
+def load_baselines(prefix):
+    """naive14 and wkmean4 from Team A's baselines.py on val & valid rows: {name: (y, yhat, keys)}.
+    Test rows are not read (val lags only reach back into train)."""
+    path = config.ROOT / "data" / "interim" / f"{prefix}_split.parquet"
+    if not path.exists():
+        print(f"skip baselines: {path.name} not found")
+        return {}
+    df = pd.read_parquet(path, columns=["series_id", "date", "y", "split", "valid"],
+                         filters=[("split", "in", ["train", "val"])])
+    df = B.baselines(B.add_lags(df))                  # Team A's definitions; drops rows without both
+    df = df[(df["split"] == "val") & df["valid"]]
+    return {m: (df["y"].to_numpy(float), df[m].to_numpy(float), df[["series_id", "date"]]) for m in ["naive14", "wkmean4"]}
 
 
 def scan(y, yhat):
@@ -58,6 +78,11 @@ def best_k(curve):
     return float(tied.loc[(tied["k"] - 1).abs().idxmin(), "k"])
 
 
+def weighted_coverage(y, yhat, q):
+    # Each row weighted by its forecast: the share of forecast volume where the stock covered demand
+    return float(np.sum(yhat * (y <= q)) / np.sum(yhat))
+
+
 def summarise(model, y, yhat, curves):
     out = []
     for ratio, (cu, co) in RATIOS.items():
@@ -68,6 +93,8 @@ def summarise(model, y, yhat, curves):
         out.append({"model": model, "ratio": ratio, "tau": cu / (cu + co), "best_k": k,
                     "nsc_at_k1": nsc1, "nsc_at_best_k": nscb, "rel_improvement": (nsc1 - nscb) / nsc1,
                     "coverage_k1": float(np.mean(y <= yhat)), "coverage_best_k": float(np.mean(y <= k * yhat)),
+                    "coverage_w_k1": weighted_coverage(y, yhat, yhat),
+                    "coverage_w_best_k": weighted_coverage(y, yhat, k * yhat),
                     "edge": bool(np.isclose(k, KS[0]) or np.isclose(k, KS[-1]))})
     return out
 
@@ -106,20 +133,31 @@ def main(argv=None):
     args = ap.parse_args(argv)
     prefix = config.DATASETS[args.dataset]["prefix"]
 
-    found, curves, summary = [], [], []
+    found, curves, summary, keys = [], [], [], None
+    exp = EXPECTED_ROWS.get(args.dataset)
     for m in args.models:
         path = PREDS_DIR / f"{prefix}_{m}_val.parquet"
         if not path.exists():
             print(f"skip {m}: {path.name} not found")
             continue
-        y, yhat = load(path)
-        exp = EXPECTED_ROWS.get(args.dataset)
+        y, yhat, keys = load(path)
         note = f" (WARNING: expected {exp:,})" if exp and len(y) != exp else ""
         print(f"found {path.name}: {len(y):,} headline rows{note}")
         found.append(m)
         c = scan(y, yhat).assign(model=m)
         curves.append(c)
         summary += summarise(m, y, yhat, c)
+    for m, (y, yhat, bkeys) in load_baselines(prefix).items():
+        name = f"baseline {m}"
+        note = f" (WARNING: expected {exp:,})" if exp and len(y) != exp else ""
+        if keys is not None:                          # same rows as the models' headline rows?
+            same = len(bkeys) == len(keys) and len(bkeys.merge(keys, on=["series_id", "date"])) == len(keys)
+            note += "" if same else " (WARNING: not the same rows as the models' headline rows)"
+        print(f"computed {name} (Team A's baselines.py): {len(y):,} rows{note}")
+        found.append(name)
+        c = scan(y, yhat).assign(model=name)
+        curves.append(c)
+        summary += summarise(name, y, yhat, c)
     if not found:
         raise SystemExit("no preds files found; run train.py first")
 
