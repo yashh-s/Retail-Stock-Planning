@@ -149,8 +149,10 @@ REGISTRY = {
     "dt": {"encoding": "codes", "pca": False, "depends_on": None, "build": build_dt,
            "grid": {"max_depth": [8, 14, None], "min_samples_leaf": [20, 100, 200, 500]}},
     "ada": {"encoding": "codes", "pca": False, "depends_on": None, "build": build_ada,
-            # Depth 6 was dropped (worse at every learning rate in the first pass; its 3 rows stay in the log)
-            "grid": {"max_depth": [10, 14], "learning_rate": [0.05, 0.1, 0.5, 1.0, 1.5]}},
+            # Depth 6 was dropped (worse at every learning rate in the first pass; its 3 rows stay in the log).
+            # The best of the second pass (depth 14, lr 0.1) sat at the top of the depth grid, so depths 18 and
+            # None (unlimited) were added and depth 10 dropped; lr 0.5, 1.0, 1.5 were clearly worse (rows stay in the log).
+            "grid": {"max_depth": [14, 18, None], "learning_rate": [0.05, 0.1]}},
     # hgb and xgb read pandas categories directly; the number of trees is chosen on the val headline rows
     "hgb": {"encoding": "category", "pca": False, "depends_on": None, "build": build_hgb, "fit": fit_hgb,
             "grid": {"loss": ["squared_error", "absolute_error"], "max_leaf_nodes": [31, 63, 127, 255, 511]}},
