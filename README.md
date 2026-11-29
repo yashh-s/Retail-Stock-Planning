@@ -24,7 +24,7 @@ ml_project/
                   metrics, baselines; dataset table in config.py
     benchmark/    model benchmark: train, registry, PCA block, stock k-scan and quantile models (see its README)
     notebooks/    exploration only; nothing imports from here
-    report/       written docs only (decision log, column audit, metrics PDF)
+    report/       written docs only (decision logs, column audits, metrics PDF)
     datasets/
       favorita/   raw/ interim/ features/ preds/ models/ results/
       m5/         raw/ interim/ features/ preds/ models/ results/
@@ -43,7 +43,19 @@ Inside `pipeline/datasets/<dataset>/` (`<dataset>` = first token of a dataset na
 python -m pipeline.data_prep.download            # or: ... download m5_1D
 python -m pipeline.data_prep.prepare favorita    # or: m5
 python -m pipeline.data_prep.split favorita
-python -m pipeline.data_prep.features            # Favorita v0 and v1
-python -m pipeline.data_prep.baselines favorita
+python -m pipeline.data_prep.features            # Favorita v0 and v1  (or: features m5)
+python -m pipeline.data_prep.baselines favorita  # or: m5
 ```
+M5 (Dataset 2) in one go, about 3 minutes after the first download:
+```
+python -m pipeline.data_prep.download m5_1D      # subset: 300 items x 10 stores -> m5/results/m5_subset_items.csv
+python -m pipeline.data_prep.prepare m5
+python -m pipeline.data_prep.split m5
+python -m pipeline.data_prep.features m5         # -> m5/features/m5_features_v1.parquet (28 inputs)
+python -m pipeline.data_prep.baselines m5
+```
+Model inputs per dataset: `features.features_for("favorita")` / `features_for("m5")`
+(= `FEATURES_V1` / `FEATURES_V1_M5`), encoded with `features.model_input(...)`.
+M5 decisions and audit: `pipeline/report/m5_decision_log.md`, `pipeline/report/m5_column_audit.md`;
+EDA: `pipeline/notebooks/03_m5_eda.ipynb`.
 Then the model benchmark: `pipeline/benchmark/README.md`.

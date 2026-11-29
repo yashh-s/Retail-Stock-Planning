@@ -1,0 +1,31 @@
+# Decision log: Dataset 2, Walmart M5 (m5_1D)
+
+Each entry: what we decided, the evidence, and who has to act on it.
+EDA uses dev data only (train + val, valid rows); the test window is never used for choices.
+Evidence: `pipeline/notebooks/03_m5_eda.ipynb`, plots in `pipeline/datasets/m5/results/eda/*.png`.
+
+| # | Decision | Evidence | Who acts | What they do |
+|---|---|---|---|---|
+| 1 | Use config `m5_1D` (daily), not `walmart` (weekly only) | Problem statement asks for daily units | — | — |
+| 2 | Timeline = **1,969 days** (2011-01-29 → 2016-06-19), no trimming | Every series ends 2016-06-19 with real sales in the last 28 days and no missing values. Earlier notes said 1,941 (the original competition file, which held back the last 28 days) | Report | Use T = 1,969, n_test = 197, test 2015-12-06 → 2016-06-19 |
+| 3 | **Subset**: 300 items × all 10 stores = 3,000 series (~4.78M rows), items split across categories in proportion to their size (FOODS 141, HOUSEHOLD 103, HOBBIES 56), picked at evenly spaced ranks of dev sales rate within each category | Full M5 is 30,490 series / ~47.6M rows. Equal 100 per category over-weighted slow HOBBIES (33% of items vs 19% in full M5). The proportional subset matches full M5: zero days 59.7% vs 59.9%, median rate 0.599 vs 0.600 units/store-day, units share by category within 1–2 points | Report | One sentence on the sampling; scale up via `N_ITEMS` in `pipeline/data_prep/download.py` |
+| 4 | Rank items by **dev** sales only | The test period must never influence which items we keep | — | — |
+| 5 | **One pipeline**: per-dataset names in `pipeline/data_prep/config.py`; `prepare`, `split`, `features` in `pipeline/data_prep/` serve both datasets | Favorita outputs unchanged after the rewrite (long table, `valid`, v0 and v1 identical) | Everyone | `python -m pipeline.data_prep.<script> m5` |
+| 6 | Series start at their first sale (data provider's choice); rule 1 fires 0 times | Lengths 124–1,969 days; first price = first sale | — | — |
+| 7 | **Rule 0 = Dec 25 only** for M5 (Favorita keeps Dec 25 + Jan 1) | Dec 25: whole chain sells 11–20 units vs ~34,000 normal. Jan 1: 64–96% of a normal day (open) | — | — |
+| 8 | **Rule 3 at item level**: an item's chain total below 10% of its normal level for 7+ days = off the shelves everywhere (fake zero) | Department-level gaps: none. Item-level: 1,214 items have 28+ day stretches at 0 in all 10 stores (e.g. HOUSEHOLD_1_512 for 1,249 days, then sells again). Customers could not buy, so these are not demand | Report, Saharsh | 372,939 invalid rows; **29k are inside test** (5% of test rows; Favorita had 0) |
+| 9 | Rule 2 kept as a safety net | Outside Dec 25 it fires on one day: WI_1 on 2011-02-02 (Groundhog Day blizzard) | — | — |
+| 10 | Discontinued-everywhere edge case: not present | 0 items sit at 0 in all stores through the end of the data | — | — |
+| 11 | **5 series excluded** (no dev history) | Launched inside the test window: FOODS_2_209 in CA_1, CA_2, CA_3, TX_3; HOUSEHOLD_1_386 in WI_1 | Report | Report "5 series excluded" |
+| 12 | Store-level zero streaks kept as real (same as Favorita) | 7,804 streaks of 28+ days in one store (longest 1,600): the store does not stock it; q = 0 is right | — | — |
+| 13 | `sell_price` = known in advance (assumption) + ablation with `price_lag_14` | All 8,049 price changes are on Saturdays (weekly price, set by Walmart). M5 describes it as the week's average price, so a small same-week leak is possible | **Yash (Analysis A)** | Ablation row: `sell_price` + `price_chg_4w` swapped for `price_lag_14` (computed in the ablation, not stored in the table) |
+| 14 | Add `price_chg_4w` | After a cut > 5% (avg −23%) sales are +40% over the next 4 weeks; after a rise > 5% (avg +34%) −16%. Rare (median ~485 days between changes) but large. FOODS_3_090: $1.38 → $1.00 in Aug–Sep 2013, sales went to 33% of all FOODS units in the subset | Team B | Nothing (new column) |
+| 15 | `snap` = the store's **own state** only | FOODS +14% on own-state SNAP days, HOUSEHOLD +4%, HOBBIES +2%; WI +19%, TX +10%, CA +7% | Team B | Nothing |
+| 16 | Keep `dow`, `month`, `lag_364` | Sat/Sun +20–27%, Tue–Thu −12%; months ±10%; year-end dips differ by year (0.78–1.10 of November) | Team B | Nothing |
+| 17 | Keep the 4 event flags; no `is_thanksgiving` | Flags are weak on average (−8% to +4%). Thanksgiving is −45%, but the test window (Dec 6 – Jun 19) contains no Thanksgiving, so a flag would only fit training rows | — | — |
+| 18 | Aggregates: `store_lag_14`, `item_lag_14`, `deptstore_lag_14` | Chain-wide item gaps (decision 8) and item booms (FOODS_3_090) show at item level across stores | Team B | Nothing |
+| 19 | **Loss for M5 models**: squared error or Poisson, **not** absolute error | 70% of series intermittent, 46–69% zero days. Smoke test (HistGradientBoosting, 600k train rows, untuned, val): squared error WAPE 0.717, Poisson (lr 0.03) 0.709, wkmean4 baseline 0.742, absolute error 1.000 (predicts 0 everywhere: the median of most series is 0) | **Akshath, Saharsh** | Use squared error / Poisson for ŷ; get q from a 75% quantile or ŷ + margin, never from an absolute-error ŷ |
+| 20 | `item_id` has 300 labels | sklearn HistGradientBoosting accepts at most 255 categories per column; XGBoost has no limit | **Saharsh** | For HGB pass `item_id` as codes; one-hot gives 346 columns, so prefer codes for sklearn trees |
+| 21 | Intermittency makes WAPE above 1 possible | Baselines on slow items: WAPE 1.62 (worse than predicting 0, which scores exactly 1) | Report | Explain in results: WAPE rewards the median, NSC needs a higher quantile |
+| 22 | The M5 v1 table holds only bookkeeping columns, the 28 inputs and `y` | `pipeline/benchmark/config.feature_columns()` treats every other column as an input; checked: it returns exactly `FEATURES_V1_M5` | — | — |
+| 23 | The benchmark needs an M5 entry before it can train on M5 | `pipeline/benchmark/config.py` lists only `favorita_v1` / `favorita_v0`, and its output folders point to `favorita` | **Akshath, Saharsh** | Add `m5_v1` to `DATASETS` (file `paths.features("m5") / "m5_features_v1.parquet"`, prefix `m5`, `onehot_ok: False`, `pca_cols`: lags 14–35, the 3 rolling stats, `store_lag_14`, `item_lag_14`, `deptstore_lag_14`), and send outputs to `paths.results/preds/models("m5")` for it |
