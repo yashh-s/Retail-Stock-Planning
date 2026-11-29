@@ -10,4 +10,5 @@ joblib
 matplotlib
 datasets
 streamlit
+plotly
 ipykernel

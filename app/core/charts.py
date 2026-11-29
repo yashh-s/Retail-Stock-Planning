@@ -1,0 +1,394 @@
+"""Shared Plotly chart builders with consistent semantic colours."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+
+from app.core.glossary import FEATURE_GROUPS, GROUP_COLORS
+
+COLOR_ACTUAL = "#1F2937"
+COLOR_FORECAST = "#2563EB"
+COLOR_STOCK = "#F59E0B"
+COLOR_LOST = "#DC2626"
+COLOR_LEFTOVER = "#7C3AED"
+COLOR_BASELINE = "#9CA3AF"
+COLOR_POSITIVE = "#2563EB"
+COLOR_NEGATIVE = "#DC2626"
+
+
+def _apply_layout(fig: go.Figure, title: str, yaxis_title: str = "", height: int = 400) -> go.Figure:
+    fig.update_layout(
+        title=dict(text=title, font=dict(size=16, color=COLOR_ACTUAL), x=0.0, xanchor="left"),
+        template="plotly_white",
+        height=height,
+        margin=dict(l=16, r=16, t=64, b=24),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0.0),
+        hovermode="x unified",
+        yaxis=dict(title=yaxis_title, gridcolor="#F1F5F9", zerolinecolor="#E2E8F0"),
+        xaxis=dict(showgrid=False),
+    )
+    return fig
+
+
+def daily_totals_chart(daily_df: pd.DataFrame, title: str) -> go.Figure:
+    """Total actual sales vs total forecast over the test window."""
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=daily_df["date"],
+            y=daily_df["y"],
+            name="Actual sales (y)",
+            mode="lines",
+            line=dict(color=COLOR_ACTUAL, width=2.2),
+            hovertemplate="%{y:,.0f} units<extra>Actual (y)</extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=daily_df["date"],
+            y=daily_df["yhat"],
+            name="Forecast (yhat)",
+            mode="lines",
+            line=dict(color=COLOR_FORECAST, width=2.0),
+            hovertemplate="%{y:,.0f} units<extra>Forecast (yhat)</extra>",
+        )
+    )
+    return _apply_layout(fig, title, yaxis_title="Total units")
+
+
+def series_forecast_chart(
+    df: pd.DataFrame,
+    title: str,
+    compare_col: str | None = None,
+    compare_label: str | None = None,
+) -> go.Figure:
+    """Actual y, forecast yhat, stock q, plus optional promo markers, holiday bands, and comparison model."""
+    fig = go.Figure()
+
+    if "is_holiday" in df.columns:
+        holidays = df[df["is_holiday"] == 1]["date"].unique()
+        for dt in holidays:
+            d0 = pd.Timestamp(dt) - pd.Timedelta(hours=12)
+            d1 = pd.Timestamp(dt) + pd.Timedelta(hours=12)
+            fig.add_vrect(x0=d0, x1=d1, fillcolor="#FEF3C7", opacity=0.45, line_width=0, layer="below")
+
+    decision_dates = (df["date"] - pd.Timedelta(days=14)).dt.strftime("%a %d %b %Y")
+
+    fig.add_trace(
+        go.Scatter(
+            x=df["date"],
+            y=df["y"],
+            name="Actual sales (y)",
+            mode="lines",
+            line=dict(color=COLOR_ACTUAL, width=2.2),
+            customdata=decision_dates,
+            hovertemplate="Actual: %{y:,.1f}<br>Decided on: %{customdata}<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=df["date"],
+            y=df["yhat"],
+            name="Forecast (yhat)",
+            mode="lines",
+            line=dict(color=COLOR_FORECAST, width=2.0),
+            hovertemplate="Forecast: %{y:,.1f}<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=df["date"],
+            y=df["q"],
+            name="Stock to hold (q)",
+            mode="lines",
+            line=dict(color=COLOR_STOCK, width=2.0, shape="hv"),
+            hovertemplate="Stock q: %{y:,.1f}<extra></extra>",
+        )
+    )
+
+    if compare_col and compare_col in df.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=df["date"],
+                y=df[compare_col],
+                name=compare_label or compare_col,
+                mode="lines",
+                line=dict(color=COLOR_BASELINE, width=1.6, dash="dot"),
+                hovertemplate=f"{compare_label or compare_col}: %{{y:,.1f}}<extra></extra>",
+            )
+        )
+
+    if "onpromotion" in df.columns:
+        promo_df = df[df["onpromotion"].fillna(0) > 0]
+        if not promo_df.empty:
+            fig.add_trace(
+                go.Scatter(
+                    x=promo_df["date"],
+                    y=promo_df["y"],
+                    name="Promotion day",
+                    mode="markers",
+                    marker=dict(color=COLOR_STOCK, size=6, symbol="circle-open", line=dict(width=1.5)),
+                    customdata=promo_df["onpromotion"],
+                    hovertemplate="Promo items: %{customdata:.0f}<extra>Promotion</extra>",
+                )
+            )
+
+    return _apply_layout(fig, title, yaxis_title="Units", height=430)
+
+
+def series_error_bars_chart(df: pd.DataFrame, title: str) -> go.Figure:
+    """Daily forecast error (y - yhat) bars."""
+    err = df["y"] - df["yhat"]
+    colors = [COLOR_LOST if v > 0 else COLOR_LEFTOVER for v in err]
+    fig = go.Figure(
+        go.Bar(
+            x=df["date"],
+            y=err,
+            marker_color=colors,
+            name="Error (y - yhat)",
+            hovertemplate="Date: %{x|%a %d %b %Y}<br>y - yhat: %{y:+,.1f}<extra></extra>",
+        )
+    )
+    return _apply_layout(fig, title, yaxis_title="y - yhat (units)", height=400)
+
+
+def k_curve_chart(curves_df: pd.DataFrame, ratio: str, chosen_k: float, title: str) -> go.Figure:
+    """Validation NSC against safety multiplier k, marking chosen k."""
+    sub = curves_df[(curves_df["model"] == "xgb") & (curves_df["ratio"] == ratio)].sort_values("k")
+    fig = go.Figure()
+    if not sub.empty:
+        fig.add_trace(
+            go.Scatter(
+                x=sub["k"],
+                y=sub["nsc"],
+                name="XGBoost (val)",
+                mode="lines",
+                line=dict(color=COLOR_FORECAST, width=2.5),
+                hovertemplate="k = %{x:.2f}<br>Val NSC = %{y:.3f}<extra></extra>",
+            )
+        )
+        y_at_k = float(np.interp(chosen_k, sub["k"], sub["nsc"]))
+        fig.add_trace(
+            go.Scatter(
+                x=[chosen_k],
+                y=[y_at_k],
+                name=f"Chosen k = {chosen_k:.2f}",
+                mode="markers",
+                marker=dict(color=COLOR_STOCK, size=11, line=dict(color=COLOR_ACTUAL, width=1.5)),
+                hovertemplate="Chosen k = %{x:.2f}<br>Val NSC = %{y:.3f}<extra></extra>",
+            )
+        )
+        fig.add_vline(x=1.0, line_dash="dash", line_color=COLOR_BASELINE, annotation_text="k = 1.00 (q = yhat)")
+    return _apply_layout(fig, title, yaxis_title="Validation NSC", height=360)
+
+
+def policy_units_bar_chart(
+    naive_lost: float,
+    naive_left: float,
+    policy_lost: float,
+    policy_left: float,
+    title: str,
+) -> go.Figure:
+    """Grouped bars comparing lost sales and leftover units for q = yhat vs q = k * yhat."""
+    fig = go.Figure()
+    policies = ["Stock the forecast (q = yhat)", "Stock with safety factor (q = k * yhat)"]
+    fig.add_trace(
+        go.Bar(
+            name="Lost sales (y > q)",
+            x=policies,
+            y=[naive_lost, policy_lost],
+            marker_color=COLOR_LOST,
+            text=[f"{naive_lost:,.0f}", f"{policy_lost:,.0f}"],
+            textposition="auto",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            name="Leftover stock (q > y)",
+            x=policies,
+            y=[naive_left, policy_left],
+            marker_color=COLOR_LEFTOVER,
+            text=[f"{naive_left:,.0f}", f"{policy_left:,.0f}"],
+            textposition="auto",
+        )
+    )
+    fig.update_layout(barmode="group")
+    return _apply_layout(fig, title, yaxis_title="Units", height=360)
+
+
+def promo_sweep_chart(sweep_df: pd.DataFrame, current_promo: float, title: str) -> go.Figure:
+    """Forecast yhat as promoted item count sweeps from 0 to series max."""
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=sweep_df["promo"],
+            y=sweep_df["yhat"],
+            mode="lines",
+            name="Model response (yhat)",
+            line=dict(color=COLOR_FORECAST, width=2.4),
+            hovertemplate="Promoted items: %{x:.0f}<br>Forecast yhat: %{y:,.1f}<extra></extra>",
+        )
+    )
+    cur_y = float(np.interp(current_promo, sweep_df["promo"], sweep_df["yhat"]))
+    fig.add_trace(
+        go.Scatter(
+            x=[current_promo],
+            y=[cur_y],
+            mode="markers",
+            name="Selected day",
+            marker=dict(color=COLOR_STOCK, size=10, line=dict(color=COLOR_ACTUAL, width=1.5)),
+        )
+    )
+    fig = _apply_layout(fig, title, yaxis_title="Forecast (yhat)", height=340)
+    fig.update_xaxes(title_text="Items on promotion")
+    return fig
+
+
+def waterfall_chart(base_value: float, contribs: pd.Series, final_pred: float, title: str, top_n: int = 10) -> go.Figure:
+    """Waterfall from baseline prediction through top_n feature contributions to final yhat."""
+    ordered = contribs.reindex(contribs.abs().sort_values(ascending=False).index)
+    top = ordered.iloc[:top_n]
+    other_sum = float(ordered.iloc[top_n:].sum()) if len(ordered) > top_n else 0.0
+
+    labels = ["Baseline (average)"] + list(top.index)
+    measures = ["absolute"] + ["relative"] * len(top)
+    values = [base_value] + [float(v) for v in top.values]
+    if len(ordered) > top_n:
+        labels.append("Other features")
+        measures.append("relative")
+        values.append(other_sum)
+    labels.append("Forecast (yhat)")
+    measures.append("total")
+    values.append(final_pred)
+
+    fig = go.Figure(
+        go.Waterfall(
+            orientation="v",
+            measure=measures,
+            x=labels,
+            y=values,
+            connector=dict(line=dict(color="#CBD5E1", width=1)),
+            increasing=dict(marker=dict(color=COLOR_FORECAST)),
+            decreasing=dict(marker=dict(color=COLOR_LOST)),
+            totals=dict(marker=dict(color=COLOR_ACTUAL)),
+            text=[f"{v:+,.1f}" if m == "relative" else f"{v:,.1f}" for v, m in zip(values, measures)],
+            textposition="outside",
+        )
+    )
+    return _apply_layout(fig, title, yaxis_title="Units", height=430)
+
+
+def importance_bar_chart(imp_df: pd.DataFrame, title: str) -> go.Figure:
+    """Horizontal bar chart of feature importance coloured by feature group."""
+    d = imp_df.sort_values("importance", ascending=True).copy()
+    d["group"] = d["feature"].map(lambda f: FEATURE_GROUPS.get(f, "Other"))
+    d["color"] = d["group"].map(lambda g: GROUP_COLORS.get(g, COLOR_BASELINE))
+
+    fig = go.Figure()
+    for group_name, grp in d.groupby("group", sort=False):
+        fig.add_trace(
+            go.Bar(
+                x=grp["importance"],
+                y=grp["feature"],
+                orientation="h",
+                name=group_name,
+                marker_color=GROUP_COLORS.get(group_name, COLOR_BASELINE),
+                hovertemplate="%{y}: %{x:.4f}<extra>" + group_name + "</extra>",
+            )
+        )
+    fig = _apply_layout(fig, title, yaxis_title="", height=max(380, 22 * len(d) + 80))
+    fig.update_layout(barmode="stack")
+    fig.update_xaxes(title_text="Feature importance")
+    return fig
+
+
+def group_wape_chart(group_df: pd.DataFrame, overall_wape: float, title: str) -> go.Figure:
+    """Sorted horizontal WAPE bars with overall WAPE reference line."""
+    d = group_df.sort_values("WAPE", ascending=True)
+    colors = [COLOR_STOCK if str(g) == "2017-04" else COLOR_FORECAST for g in d["group"]]
+    fig = go.Figure(
+        go.Bar(
+            x=d["WAPE"] * 100.0,
+            y=d["group"].astype(str),
+            orientation="h",
+            marker_color=colors,
+            text=[f"{v * 100:.1f}%" for v in d["WAPE"]],
+            textposition="outside",
+            hovertemplate="%{y}<br>WAPE: %{x:.1f}%<extra></extra>",
+        )
+    )
+    fig.add_vline(
+        x=overall_wape * 100.0,
+        line_dash="dash",
+        line_color=COLOR_ACTUAL,
+        annotation_text=f"Overall {overall_wape * 100:.1f}%",
+    )
+    fig = _apply_layout(fig, title, yaxis_title="", height=max(360, 22 * len(d) + 90))
+    fig.update_xaxes(title_text="WAPE (%)")
+    return fig
+
+
+def group_bias_chart(group_df: pd.DataFrame, title: str) -> go.Figure:
+    """Horizontal bias bars (sum(yhat) / sum(y)) centred at 1.0."""
+    d = group_df.sort_values("WAPE", ascending=True)
+    colors = [COLOR_FORECAST if b >= 1.0 else COLOR_LOST for b in d["bias"]]
+    fig = go.Figure(
+        go.Bar(
+            x=d["bias"],
+            y=d["group"].astype(str),
+            orientation="h",
+            marker_color=colors,
+            text=[f"{v:.2f}" for v in d["bias"]],
+            textposition="outside",
+            hovertemplate="%{y}<br>Bias (yhat/y): %{x:.2f}<extra></extra>",
+        )
+    )
+    fig.add_vline(x=1.0, line_dash="dash", line_color=COLOR_ACTUAL, annotation_text="Unbiased (1.00)")
+    fig = _apply_layout(fig, title, yaxis_title="", height=max(360, 22 * len(d) + 90))
+    fig.update_xaxes(title_text="Forecast / Actual ratio")
+    return fig
+
+
+def leaderboard_wape_chart(df: pd.DataFrame, title: str) -> go.Figure:
+    """Sorted horizontal WAPE bars across all models and baselines."""
+    d = df.sort_values("WAPE", ascending=False)
+    colors = [COLOR_BASELINE if r["is_baseline"] else (COLOR_FORECAST if r["is_winner"] else "#60A5FA") for _, r in d.iterrows()]
+    fig = go.Figure(
+        go.Bar(
+            x=d["WAPE"] * 100.0,
+            y=d["model"],
+            orientation="h",
+            marker_color=colors,
+            text=[f"{v * 100:.1f}%" for v in d["WAPE"]],
+            textposition="outside",
+        )
+    )
+    fig = _apply_layout(fig, title, yaxis_title="", height=max(340, 28 * len(d) + 80))
+    fig.update_xaxes(title_text="Test WAPE (%)")
+    return fig
+
+
+def wape_vs_time_chart(df: pd.DataFrame, title: str) -> go.Figure:
+    """Scatter of test WAPE vs fit time in seconds."""
+    sub = df.dropna(subset=["fit_s"]).copy()
+    fig = go.Figure()
+    for is_win, label, color in [(False, "Other models", "#60A5FA"), (True, "Winner (xgb)", COLOR_FORECAST)]:
+        part = sub[sub["is_winner"] == is_win]
+        if part.empty:
+            continue
+        fig.add_trace(
+            go.Scatter(
+                x=part["fit_s"],
+                y=part["WAPE"] * 100.0,
+                mode="markers+text",
+                name=label,
+                text=part["model"],
+                textposition="top center",
+                marker=dict(color=color, size=11 if not is_win else 14),
+                hovertemplate="%{text}<br>Fit time: %{x:.1f}s<br>Test WAPE: %{y:.2f}%<extra></extra>",
+            )
+        )
+    fig = _apply_layout(fig, title, yaxis_title="Test WAPE (%)", height=360)
+    fig.update_xaxes(title_text="Fit time (seconds)")
+    return fig
