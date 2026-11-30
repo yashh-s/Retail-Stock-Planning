@@ -9,5 +9,6 @@ xgboost>=2.1
 joblib
 matplotlib
 datasets
-streamlit
+streamlit>=1.50
 ipykernel
+plotly

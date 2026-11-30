@@ -1,0 +1,11 @@
+[theme]
+primaryColor = "#2563EB"
+font = "sans serif"
+
+[server]
+headless = true
+# No file watcher: avoids the slow WSL polling watcher. Restart streamlit after editing code.
+fileWatcherType = "none"
+
+[browser]
+gatherUsageStats = false
