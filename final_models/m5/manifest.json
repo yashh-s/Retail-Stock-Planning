@@ -1,0 +1,873 @@
+{
+  "mode": "test",
+  "timestamp": "2026-11-30 03:59:40 UTC",
+  "dataset": "m5_v1",
+  "argv": [
+    "--dataset",
+    "m5_v1",
+    "--confirm-test"
+  ],
+  "git": {
+    "commit": "b8572ec5b3168b809859efddbcbeef7221e9e62c",
+    "dirty": true
+  },
+  "versions": {
+    "python": "3.11.13",
+    "platform": "Linux-4.18.0-553.84.1.el8_10.x86_64-x86_64-with-glibc2.28",
+    "pandas": "2.3.3",
+    "numpy": "2.4.6",
+    "pyarrow": "26.0.1",
+    "scikit-learn": "1.9.1",
+    "xgboost": "3.2.0",
+    "joblib": "1.6.0"
+  },
+  "random_state": 42,
+  "gate": {
+    "tolerance": 0.0001,
+    "n_checks": 80,
+    "max_abs_diff": 2.2217399919810532e-08,
+    "table": [
+      {
+        "item": "rf val WAPE",
+        "logged": 0.7051822729744966,
+        "recomputed": 0.7051822729744965,
+        "diff": -1.1102230246251565e-16,
+        "ok": true
+      },
+      {
+        "item": "rf val NSC 1:1 at k=0.84",
+        "logged": 0.6911719266432941,
+        "recomputed": 0.6911719266432941,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "rf val NSC 2:1 at k=1.14",
+        "logged": 1.035962305728971,
+        "recomputed": 1.0359623057289713,
+        "diff": 2.220446049250313e-16,
+        "ok": true
+      },
+      {
+        "item": "rf val NSC 3:1 at k=1.34",
+        "logged": 1.2989551840323696,
+        "recomputed": 1.2989551840323699,
+        "diff": 2.220446049250313e-16,
+        "ok": true
+      },
+      {
+        "item": "rf val NSC 5:1 at k=1.62",
+        "logged": 1.7059882570206697,
+        "recomputed": 1.70598825702067,
+        "diff": 2.220446049250313e-16,
+        "ok": true
+      },
+      {
+        "item": "rf val NSC 9:1 at k=2.04",
+        "logged": 2.289811130097966,
+        "recomputed": 2.289811130097966,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "rf val NSC 19:1 at k=2.70",
+        "logged": 3.230562469994263,
+        "recomputed": 3.230562469994263,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "dt val WAPE",
+        "logged": 0.7153029754057205,
+        "recomputed": 0.7153029754057205,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "dt val NSC 1:1 at k=0.82",
+        "logged": 0.6984993397899515,
+        "recomputed": 0.6984993397899515,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "dt val NSC 2:1 at k=1.12",
+        "logged": 1.0550763103408785,
+        "recomputed": 1.0550763103408785,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "dt val NSC 3:1 at k=1.34",
+        "logged": 1.327912135126602,
+        "recomputed": 1.3279121351266021,
+        "diff": 2.220446049250313e-16,
+        "ok": true
+      },
+      {
+        "item": "dt val NSC 5:1 at k=1.64",
+        "logged": 1.748265011115402,
+        "recomputed": 1.748265011115402,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "dt val NSC 9:1 at k=2.06",
+        "logged": 2.354703580682851,
+        "recomputed": 2.354703580682851,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "dt val NSC 19:1 at k=2.74",
+        "logged": 3.3351405878670453,
+        "recomputed": 3.3351405878670453,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ctrl_rf val WAPE",
+        "logged": 0.7052065185324845,
+        "recomputed": 0.7052065185324845,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ctrl_rf val NSC 1:1 at k=0.84",
+        "logged": 0.6912517104375306,
+        "recomputed": 0.6912517104375306,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ctrl_rf val NSC 2:1 at k=1.14",
+        "logged": 1.036163483025874,
+        "recomputed": 1.036163483025874,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ctrl_rf val NSC 3:1 at k=1.34",
+        "logged": 1.2993004348648372,
+        "recomputed": 1.2993004348648372,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ctrl_rf val NSC 5:1 at k=1.62",
+        "logged": 1.7066397687162609,
+        "recomputed": 1.7066397687162607,
+        "diff": -2.220446049250313e-16,
+        "ok": true
+      },
+      {
+        "item": "ctrl_rf val NSC 9:1 at k=2.04",
+        "logged": 2.2906456350244544,
+        "recomputed": 2.2906456350244544,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ctrl_rf val NSC 19:1 at k=2.70",
+        "logged": 3.2310221007243456,
+        "recomputed": 3.2310221007243456,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "pca_rf val WAPE",
+        "logged": 0.7172606698915716,
+        "recomputed": 0.7172606698915717,
+        "diff": 1.1102230246251565e-16,
+        "ok": true
+      },
+      {
+        "item": "pca_rf val NSC 1:1 at k=0.84",
+        "logged": 0.7010169139904455,
+        "recomputed": 0.7010169139904456,
+        "diff": 1.1102230246251565e-16,
+        "ok": true
+      },
+      {
+        "item": "pca_rf val NSC 2:1 at k=1.14",
+        "logged": 1.0499548958733382,
+        "recomputed": 1.0499548958733382,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "pca_rf val NSC 3:1 at k=1.34",
+        "logged": 1.3148852105011364,
+        "recomputed": 1.3148852105011364,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "pca_rf val NSC 5:1 at k=1.62",
+        "logged": 1.7215890165179275,
+        "recomputed": 1.7215890165179275,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "pca_rf val NSC 9:1 at k=2.04",
+        "logged": 2.302497745661799,
+        "recomputed": 2.302497745661799,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "pca_rf val NSC 19:1 at k=2.70",
+        "logged": 3.234756375288678,
+        "recomputed": 3.234756375288678,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "xgb val WAPE",
+        "logged": 0.6353705833260644,
+        "recomputed": 0.6353705833260644,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "xgb val NSC 1:1 at k=1.00",
+        "logged": 0.6353705833260644,
+        "recomputed": 0.6353705833260644,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "xgb val NSC 2:1 at k=1.28",
+        "logged": 1.0361980101138262,
+        "recomputed": 1.0361980105514734,
+        "diff": 4.376472517719776e-10,
+        "ok": true
+      },
+      {
+        "item": "xgb val NSC 3:1 at k=1.50",
+        "logged": 1.3730738164931062,
+        "recomputed": 1.3730738163713168,
+        "diff": -1.2178946739993535e-10,
+        "ok": true
+      },
+      {
+        "item": "xgb val NSC 5:1 at k=1.84",
+        "logged": 1.948786884154238,
+        "recomputed": 1.9487868846357153,
+        "diff": 4.814773024719443e-10,
+        "ok": true
+      },
+      {
+        "item": "xgb val NSC 9:1 at k=2.28",
+        "logged": 2.914724397849872,
+        "recomputed": 2.9147243984812676,
+        "diff": 6.313958245129925e-10,
+        "ok": true
+      },
+      {
+        "item": "xgb val NSC 19:1 at k=3.00",
+        "logged": 4.897305090182951,
+        "recomputed": 4.897305090878258,
+        "diff": 6.953069231485642e-10,
+        "ok": true
+      },
+      {
+        "item": "ctrl_xgb val WAPE",
+        "logged": 0.6354338080382724,
+        "recomputed": 0.6354338080382724,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ctrl_xgb val NSC 1:1 at k=1.00",
+        "logged": 0.6354338080382724,
+        "recomputed": 0.6354338080382724,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ctrl_xgb val NSC 2:1 at k=1.28",
+        "logged": 1.035464791894747,
+        "recomputed": 1.035464792373949,
+        "diff": 4.792020114052775e-10,
+        "ok": true
+      },
+      {
+        "item": "ctrl_xgb val NSC 3:1 at k=1.50",
+        "logged": 1.371977389439825,
+        "recomputed": 1.371977389157215,
+        "diff": -2.826101574981976e-10,
+        "ok": true
+      },
+      {
+        "item": "ctrl_xgb val NSC 5:1 at k=1.84",
+        "logged": 1.9462248175875227,
+        "recomputed": 1.9462248177064285,
+        "diff": 1.1890577411577397e-10,
+        "ok": true
+      },
+      {
+        "item": "ctrl_xgb val NSC 9:1 at k=2.28",
+        "logged": 2.908368359952999,
+        "recomputed": 2.908368360742658,
+        "diff": 7.896590048517282e-10,
+        "ok": true
+      },
+      {
+        "item": "ctrl_xgb val NSC 19:1 at k=3.00",
+        "logged": 4.880425759147648,
+        "recomputed": 4.880425759476714,
+        "diff": 3.290665517852176e-10,
+        "ok": true
+      },
+      {
+        "item": "pca_xgb val WAPE",
+        "logged": 0.6412729268449796,
+        "recomputed": 0.6412729268449796,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "pca_xgb val NSC 1:1 at k=1.00",
+        "logged": 0.6412729268449796,
+        "recomputed": 0.6412729268449796,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "pca_xgb val NSC 2:1 at k=1.30",
+        "logged": 1.0425439242925103,
+        "recomputed": 1.0425439242069983,
+        "diff": -8.551204189188866e-11,
+        "ok": true
+      },
+      {
+        "item": "pca_xgb val NSC 3:1 at k=1.52",
+        "logged": 1.3799344086430585,
+        "recomputed": 1.3799344089547143,
+        "diff": 3.1165581226844097e-10,
+        "ok": true
+      },
+      {
+        "item": "pca_xgb val NSC 5:1 at k=1.86",
+        "logged": 1.95460999073485,
+        "recomputed": 1.9546099907541672,
+        "diff": 1.931721449466295e-11,
+        "ok": true
+      },
+      {
+        "item": "pca_xgb val NSC 9:1 at k=2.32",
+        "logged": 2.9151684913431537,
+        "recomputed": 2.9151684916509955,
+        "diff": 3.078417520896437e-10,
+        "ok": true
+      },
+      {
+        "item": "pca_xgb val NSC 19:1 at k=3.00",
+        "logged": 4.883701011518907,
+        "recomputed": 4.883701011659928,
+        "diff": 1.4102141676630708e-10,
+        "ok": true
+      },
+      {
+        "item": "hgb val WAPE",
+        "logged": 0.7016685642512193,
+        "recomputed": 0.7016685642512193,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "hgb val NSC 1:1 at k=0.86",
+        "logged": 0.6897675785553996,
+        "recomputed": 0.6897675785553996,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "hgb val NSC 2:1 at k=1.16",
+        "logged": 1.0351979120032828,
+        "recomputed": 1.0351979120032828,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "hgb val NSC 3:1 at k=1.36",
+        "logged": 1.2974242296646727,
+        "recomputed": 1.2974242296646727,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "hgb val NSC 5:1 at k=1.66",
+        "logged": 1.70246726505322,
+        "recomputed": 1.70246726505322,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "hgb val NSC 9:1 at k=2.06",
+        "logged": 2.283740450127236,
+        "recomputed": 2.283740450127236,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "hgb val NSC 19:1 at k=2.72",
+        "logged": 3.233406598163866,
+        "recomputed": 3.233406598163866,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ada val WAPE",
+        "logged": 0.6969421720335404,
+        "recomputed": 0.6969421720335404,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ada val NSC 1:1 at k=0.86",
+        "logged": 0.6845317750363823,
+        "recomputed": 0.6845317750363823,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ada val NSC 2:1 at k=1.14",
+        "logged": 1.0318551318203888,
+        "recomputed": 1.0318551318203888,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ada val NSC 3:1 at k=1.34",
+        "logged": 1.2985688692317991,
+        "recomputed": 1.2985688692317991,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ada val NSC 5:1 at k=1.64",
+        "logged": 1.7140922932988227,
+        "recomputed": 1.7140922932988227,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "ada val NSC 9:1 at k=2.06",
+        "logged": 2.318462765106412,
+        "recomputed": 2.3184627651064122,
+        "diff": 4.440892098500626e-16,
+        "ok": true
+      },
+      {
+        "item": "ada val NSC 19:1 at k=2.74",
+        "logged": 3.3076030469176008,
+        "recomputed": 3.3076030469176008,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "naive14 val WAPE",
+        "logged": 0.8539807225210213,
+        "recomputed": 0.8539807225210213,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "naive14 val NSC 1:1 at k=0.80",
+        "logged": 0.7961669403966165,
+        "recomputed": 0.7961669403966165,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "naive14 val NSC 2:1 at k=0.98",
+        "logged": 1.276831076899419,
+        "recomputed": 1.276831076899419,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "naive14 val NSC 3:1 at k=1.00",
+        "logged": 1.6999310528246283,
+        "recomputed": 1.6999310528246283,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "naive14 val NSC 5:1 at k=1.30",
+        "logged": 2.474730166973169,
+        "recomputed": 2.474730166973169,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "naive14 val NSC 9:1 at k=1.66",
+        "logged": 3.8089121093676144,
+        "recomputed": 3.8089121093676144,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "naive14 val NSC 19:1 at k=2.14",
+        "logged": 6.682064633880415,
+        "recomputed": 6.682064633880415,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "wkmean4 val WAPE",
+        "logged": 0.7416029188915063,
+        "recomputed": 0.7416029188915063,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "wkmean4 val NSC 1:1 at k=0.80",
+        "logged": 0.7102763222766896,
+        "recomputed": 0.7102763222766896,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "wkmean4 val NSC 2:1 at k=1.04",
+        "logged": 1.1061873556215986,
+        "recomputed": 1.1061873556215986,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "wkmean4 val NSC 3:1 at k=1.24",
+        "logged": 1.424457777261601,
+        "recomputed": 1.424457777261601,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "wkmean4 val NSC 5:1 at k=1.50",
+        "logged": 1.948749686415512,
+        "recomputed": 1.9487496864155118,
+        "diff": -2.220446049250313e-16,
+        "ok": true
+      },
+      {
+        "item": "wkmean4 val NSC 9:1 at k=2.00",
+        "logged": 2.762121741079466,
+        "recomputed": 2.762121741079466,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "wkmean4 val NSC 19:1 at k=2.66",
+        "logged": 4.310487033175258,
+        "recomputed": 4.310487033175258,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "xgbq50 val NSC 1:1",
+        "logged": 0.6355428747900358,
+        "recomputed": 0.6355428747900358,
+        "diff": 0.0,
+        "ok": true
+      },
+      {
+        "item": "xgbq75 val NSC 3:1",
+        "logged": 1.2573706268568072,
+        "recomputed": 1.2573706120419503,
+        "diff": -1.4814856896805395e-08,
+        "ok": true
+      },
+      {
+        "item": "xgbq90 val NSC 9:1",
+        "logged": 2.0678002431281506,
+        "recomputed": 2.0678002653455505,
+        "diff": 2.2217399919810532e-08,
+        "ok": true
+      }
+    ]
+  },
+  "live_check": {
+    "rows": 100,
+    "seed": 42,
+    "max_abs_diff": 0.0,
+    "tolerance": 1e-06
+  },
+  "xgb_predict_device": "cpu",
+  "unseen_category_rows": {},
+  "models_without_importance": [
+    "hgb"
+  ],
+  "rows": {
+    "train": 3291037,
+    "val": 543761,
+    "val_headline": 533344,
+    "eval": 561467,
+    "eval_headline": 550911,
+    "eval_split": "test"
+  },
+  "models": {
+    "rf": {
+      "encoding": "codes",
+      "params": {
+        "max_features": 0.3,
+        "min_samples_leaf": 100
+      },
+      "K": null,
+      "best_iter": null,
+      "logged_val_WAPE": 0.7051822729744966,
+      "source": "loaded",
+      "file": "/home/asicuser1/Desktop/ml_project/pipeline/datasets/m5/models/m5_rf.joblib",
+      "file_sha256": "1048ddbf41408fde581ff9bba8dfea063a76cdf081623acc9bdd85363bad2936",
+      "old_module_names_mapped": []
+    },
+    "dt": {
+      "encoding": "codes",
+      "params": {
+        "max_depth": 14,
+        "min_samples_leaf": 500
+      },
+      "K": null,
+      "best_iter": null,
+      "logged_val_WAPE": 0.7153029754057205,
+      "source": "loaded",
+      "file": "/home/asicuser1/Desktop/ml_project/pipeline/datasets/m5/models/m5_dt.joblib",
+      "file_sha256": "04347362ad46944a34e9eb883ac71bf8095801f64c07f1dc6a8163ba95505989",
+      "old_module_names_mapped": []
+    },
+    "ctrl_rf": {
+      "encoding": "codes",
+      "params": {
+        "max_features": 0.3,
+        "min_samples_leaf": 100
+      },
+      "K": null,
+      "best_iter": null,
+      "logged_val_WAPE": 0.7052065185324845,
+      "source": "loaded",
+      "file": "/home/asicuser1/Desktop/ml_project/pipeline/datasets/m5/models/m5_ctrl_rf.joblib",
+      "file_sha256": "23d449eea9450a63b2beebda7548e58fd9c94f1a43559f6e4dc3ccdf22b2d466",
+      "old_module_names_mapped": []
+    },
+    "pca_rf": {
+      "encoding": "codes",
+      "params": {
+        "K": 2,
+        "max_features": 0.3,
+        "min_samples_leaf": 100
+      },
+      "K": 2,
+      "best_iter": null,
+      "logged_val_WAPE": 0.7172606698915716,
+      "source": "loaded",
+      "file": "/home/asicuser1/Desktop/ml_project/pipeline/datasets/m5/models/m5_pca_rf.joblib",
+      "file_sha256": "c1f5162f7f0a6f59097a95364492b3d6884713d82d84767e295c873ff2513cf3",
+      "old_module_names_mapped": []
+    },
+    "xgb": {
+      "encoding": "category",
+      "params": {
+        "max_depth": 12,
+        "objective": "reg:absoluteerror"
+      },
+      "K": null,
+      "best_iter": 88,
+      "logged_val_WAPE": 0.6353705833260644,
+      "source": "loaded",
+      "file": "/home/asicuser1/Desktop/ml_project/pipeline/datasets/m5/models/m5_xgb.joblib",
+      "file_sha256": "ac4a00bd995a0bbcf3cf5b77fa1b1d71e2eb99258bf6ae0f7a4ca0f4e3dc36bb",
+      "old_module_names_mapped": []
+    },
+    "ctrl_xgb": {
+      "encoding": "category",
+      "params": {
+        "max_depth": 12,
+        "objective": "reg:absoluteerror"
+      },
+      "K": null,
+      "best_iter": 102,
+      "logged_val_WAPE": 0.6354338080382724,
+      "source": "loaded",
+      "file": "/home/asicuser1/Desktop/ml_project/pipeline/datasets/m5/models/m5_ctrl_xgb.joblib",
+      "file_sha256": "74066037571653d46c785004020ce45781c3c3b1c9bcf7f586db2bbc1c48e18f",
+      "old_module_names_mapped": []
+    },
+    "pca_xgb": {
+      "encoding": "category",
+      "params": {
+        "K": 2,
+        "max_depth": 12,
+        "objective": "reg:absoluteerror"
+      },
+      "K": 2,
+      "best_iter": 86,
+      "logged_val_WAPE": 0.6412729268449796,
+      "source": "loaded",
+      "file": "/home/asicuser1/Desktop/ml_project/pipeline/datasets/m5/models/m5_pca_xgb.joblib",
+      "file_sha256": "46caa61161b9d2b6a8bc7a6d593224ed252e550f506e8dd19eb9f738c60fb207",
+      "old_module_names_mapped": []
+    },
+    "hgb": {
+      "encoding": "category",
+      "params": {
+        "loss": "squared_error",
+        "max_leaf_nodes": 511
+      },
+      "K": null,
+      "best_iter": 83,
+      "logged_val_WAPE": 0.7016685642512193,
+      "source": "loaded",
+      "file": "/home/asicuser1/Desktop/ml_project/pipeline/datasets/m5/models/m5_hgb.joblib",
+      "file_sha256": "5993e454c799705de1e5efe88e60e4a434be20e88cd33f4d1ea589ef6c130c22",
+      "old_module_names_mapped": []
+    },
+    "ada": {
+      "encoding": "codes",
+      "params": {
+        "learning_rate": 0.05,
+        "max_depth": null
+      },
+      "K": null,
+      "best_iter": null,
+      "logged_val_WAPE": 0.6969421720335404,
+      "source": "loaded",
+      "file": "/home/asicuser1/Desktop/ml_project/pipeline/datasets/m5/models/m5_ada.joblib",
+      "file_sha256": "66fd1beb2be4da88c15317a43474ddcb84cb3fe7edbcff52966981a5995338b6",
+      "old_module_names_mapped": []
+    }
+  },
+  "quantile_models": {
+    "xgbq50": {
+      "alpha": 0.5,
+      "ratio": "1:1",
+      "depth": 10,
+      "trees": 86,
+      "logged_nsc": 0.6355428747900358
+    },
+    "xgbq75": {
+      "alpha": 0.75,
+      "ratio": "3:1",
+      "depth": 10,
+      "trees": 209,
+      "logged_nsc": 1.2573706268568072
+    },
+    "xgbq90": {
+      "alpha": 0.9,
+      "ratio": "9:1",
+      "depth": 10,
+      "trees": 151,
+      "logged_nsc": 2.0678002431281506
+    }
+  },
+  "k": {
+    "rf|1:1": 0.84,
+    "rf|2:1": 1.14,
+    "rf|3:1": 1.34,
+    "rf|5:1": 1.62,
+    "rf|9:1": 2.04,
+    "rf|19:1": 2.7,
+    "ctrl_rf|1:1": 0.84,
+    "ctrl_rf|2:1": 1.14,
+    "ctrl_rf|3:1": 1.34,
+    "ctrl_rf|5:1": 1.62,
+    "ctrl_rf|9:1": 2.04,
+    "ctrl_rf|19:1": 2.7,
+    "pca_rf|1:1": 0.84,
+    "pca_rf|2:1": 1.14,
+    "pca_rf|3:1": 1.34,
+    "pca_rf|5:1": 1.62,
+    "pca_rf|9:1": 2.04,
+    "pca_rf|19:1": 2.7,
+    "dt|1:1": 0.82,
+    "dt|2:1": 1.12,
+    "dt|3:1": 1.34,
+    "dt|5:1": 1.64,
+    "dt|9:1": 2.06,
+    "dt|19:1": 2.74,
+    "ada|1:1": 0.86,
+    "ada|2:1": 1.14,
+    "ada|3:1": 1.34,
+    "ada|5:1": 1.64,
+    "ada|9:1": 2.06,
+    "ada|19:1": 2.74,
+    "hgb|1:1": 0.86,
+    "hgb|2:1": 1.16,
+    "hgb|3:1": 1.36,
+    "hgb|5:1": 1.66,
+    "hgb|9:1": 2.06,
+    "hgb|19:1": 2.72,
+    "xgb|1:1": 1.0,
+    "xgb|2:1": 1.28,
+    "xgb|3:1": 1.5,
+    "xgb|5:1": 1.84,
+    "xgb|9:1": 2.28,
+    "xgb|19:1": 3.0,
+    "ctrl_xgb|1:1": 1.0,
+    "ctrl_xgb|2:1": 1.28,
+    "ctrl_xgb|3:1": 1.5,
+    "ctrl_xgb|5:1": 1.84,
+    "ctrl_xgb|9:1": 2.28,
+    "ctrl_xgb|19:1": 3.0,
+    "pca_xgb|1:1": 1.0,
+    "pca_xgb|2:1": 1.3,
+    "pca_xgb|3:1": 1.52,
+    "pca_xgb|5:1": 1.86,
+    "pca_xgb|9:1": 2.32,
+    "pca_xgb|19:1": 3.0,
+    "naive14|1:1": 0.8,
+    "naive14|2:1": 0.98,
+    "naive14|3:1": 1.0,
+    "naive14|5:1": 1.3,
+    "naive14|9:1": 1.66,
+    "naive14|19:1": 2.14,
+    "wkmean4|1:1": 0.8,
+    "wkmean4|2:1": 1.04,
+    "wkmean4|3:1": 1.24,
+    "wkmean4|5:1": 1.5,
+    "wkmean4|9:1": 2.0,
+    "wkmean4|19:1": 2.66
+  },
+  "policy": {
+    "1:1": {
+      "model": "xgb",
+      "method": "B"
+    },
+    "3:1": {
+      "model": "xgb",
+      "method": "B"
+    },
+    "9:1": {
+      "model": "xgbq90",
+      "method": "C"
+    }
+  },
+  "cost_ratios": {
+    "1:1": {
+      "c_u": 1,
+      "c_o": 1
+    },
+    "2:1": {
+      "c_u": 2,
+      "c_o": 1
+    },
+    "3:1": {
+      "c_u": 3,
+      "c_o": 1
+    },
+    "5:1": {
+      "c_u": 5,
+      "c_o": 1
+    },
+    "9:1": {
+      "c_u": 9,
+      "c_o": 1
+    },
+    "19:1": {
+      "c_u": 19,
+      "c_o": 1
+    }
+  },
+  "run_time_s": 44.9
+}
