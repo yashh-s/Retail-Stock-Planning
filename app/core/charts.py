@@ -4,10 +4,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+import streamlit as st
 
 from app.core.glossary import FEATURE_GROUPS, GROUP_COLORS
 
 COLOR_ACTUAL = "#1F2937"
+COLOR_ACTUAL_DARK = "#F1F5F9"
 COLOR_FORECAST = "#2563EB"
 COLOR_STOCK = "#F59E0B"
 COLOR_LOST = "#DC2626"
@@ -17,15 +19,33 @@ COLOR_POSITIVE = "#2563EB"
 COLOR_NEGATIVE = "#DC2626"
 
 
+def _is_dark() -> bool:
+    try:
+        return bool(st.session_state.get("dark_mode", False))
+    except Exception:
+        return False
+
+
+def _actual_color() -> str:
+    return COLOR_ACTUAL_DARK if _is_dark() else COLOR_ACTUAL
+
+
 def _apply_layout(fig: go.Figure, title: str, yaxis_title: str = "", height: int = 400) -> go.Figure:
+    dark = _is_dark()
+    text_color = COLOR_ACTUAL_DARK if dark else COLOR_ACTUAL
+    grid_color = "#1E293B" if dark else "#F1F5F9"
+    zero_color = "#334155" if dark else "#E2E8F0"
     fig.update_layout(
-        title=dict(text=title, font=dict(size=16, color=COLOR_ACTUAL), x=0.0, xanchor="left"),
-        template="plotly_white",
+        title=dict(text=title, font=dict(size=16, color=text_color), x=0.0, xanchor="left"),
+        template="plotly_dark" if dark else "plotly_white",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color=text_color),
         height=height,
         margin=dict(l=16, r=16, t=64, b=24),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0.0),
         hovermode="x unified",
-        yaxis=dict(title=yaxis_title, gridcolor="#F1F5F9", zerolinecolor="#E2E8F0"),
+        yaxis=dict(title=yaxis_title, gridcolor=grid_color, zerolinecolor=zero_color),
         xaxis=dict(showgrid=False),
     )
     return fig
@@ -40,7 +60,7 @@ def daily_totals_chart(daily_df: pd.DataFrame, title: str) -> go.Figure:
             y=daily_df["y"],
             name="Actual sales (y)",
             mode="lines",
-            line=dict(color=COLOR_ACTUAL, width=2.2),
+            line=dict(color=_actual_color(), width=2.2),
             hovertemplate="%{y:,.0f} units<extra>Actual (y)</extra>",
         )
     )
@@ -81,7 +101,7 @@ def series_forecast_chart(
             y=df["y"],
             name="Actual sales (y)",
             mode="lines",
-            line=dict(color=COLOR_ACTUAL, width=2.2),
+            line=dict(color=_actual_color(), width=2.2),
             customdata=decision_dates,
             hovertemplate="Actual: %{y:,.1f}<br>Decided on: %{customdata}<extra></extra>",
         )
@@ -175,7 +195,7 @@ def k_curve_chart(curves_df: pd.DataFrame, ratio: str, chosen_k: float, title: s
                 y=[y_at_k],
                 name=f"Chosen k = {chosen_k:.2f}",
                 mode="markers",
-                marker=dict(color=COLOR_STOCK, size=11, line=dict(color=COLOR_ACTUAL, width=1.5)),
+                marker=dict(color=COLOR_STOCK, size=11, line=dict(color=_actual_color(), width=1.5)),
                 hovertemplate="Chosen k = %{x:.2f}<br>Val NSC = %{y:.3f}<extra></extra>",
             )
         )
@@ -237,7 +257,7 @@ def promo_sweep_chart(sweep_df: pd.DataFrame, current_promo: float, title: str) 
             y=[cur_y],
             mode="markers",
             name="Selected day",
-            marker=dict(color=COLOR_STOCK, size=10, line=dict(color=COLOR_ACTUAL, width=1.5)),
+            marker=dict(color=COLOR_STOCK, size=10, line=dict(color=_actual_color(), width=1.5)),
         )
     )
     fig = _apply_layout(fig, title, yaxis_title="Forecast (yhat)", height=340)
@@ -271,7 +291,7 @@ def waterfall_chart(base_value: float, contribs: pd.Series, final_pred: float, t
             connector=dict(line=dict(color="#CBD5E1", width=1)),
             increasing=dict(marker=dict(color=COLOR_FORECAST)),
             decreasing=dict(marker=dict(color=COLOR_LOST)),
-            totals=dict(marker=dict(color=COLOR_ACTUAL)),
+            totals=dict(marker=dict(color=_actual_color())),
             text=[f"{v:+,.1f}" if m == "relative" else f"{v:,.1f}" for v, m in zip(values, measures)],
             textposition="outside",
         )
@@ -321,7 +341,7 @@ def group_wape_chart(group_df: pd.DataFrame, overall_wape: float, title: str) ->
     fig.add_vline(
         x=overall_wape * 100.0,
         line_dash="dash",
-        line_color=COLOR_ACTUAL,
+        line_color=_actual_color(),
         annotation_text=f"Overall {overall_wape * 100:.1f}%",
     )
     fig = _apply_layout(fig, title, yaxis_title="", height=max(360, 22 * len(d) + 90))
@@ -344,7 +364,7 @@ def group_bias_chart(group_df: pd.DataFrame, title: str) -> go.Figure:
             hovertemplate="%{y}<br>Bias (yhat/y): %{x:.2f}<extra></extra>",
         )
     )
-    fig.add_vline(x=1.0, line_dash="dash", line_color=COLOR_ACTUAL, annotation_text="Unbiased (1.00)")
+    fig.add_vline(x=1.0, line_dash="dash", line_color=_actual_color(), annotation_text="Unbiased (1.00)")
     fig = _apply_layout(fig, title, yaxis_title="", height=max(360, 22 * len(d) + 90))
     fig.update_xaxes(title_text="Forecast / Actual ratio")
     return fig

@@ -5,7 +5,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from app.core.charts import COLOR_ACTUAL, COLOR_FORECAST
+from app.core.charts import COLOR_FORECAST, _apply_layout
 from app.core.data import load_ablation, load_results
 from app.core.ui import check_dataset_ready, render_how_to_read, render_page_header
 
@@ -60,13 +60,7 @@ else:
                     textposition="outside",
                 )
             )
-            fig.update_layout(
-                title=dict(text="Validation WAPE: full features vs control vs PCA compression", font=dict(color=COLOR_ACTUAL)),
-                template="plotly_white",
-                height=380,
-                yaxis_title="Validation WAPE (%)",
-                margin=dict(l=16, r=16, t=48, b=24),
-            )
+            _apply_layout(fig, "Validation WAPE: full features vs control vs PCA compression", yaxis_title="Validation WAPE (%)", height=380)
             st.plotly_chart(fig, use_container_width=True)
             st.dataframe(
                 sub[["model", "n_features", "K", "WAPE", "NSC_3to1", "fit_s"]],

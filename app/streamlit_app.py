@@ -46,11 +46,46 @@ def _init_session_state() -> None:
     if "series_id" in qp and qp["series_id"]:
         st.session_state["series_by_ds"].setdefault(st.session_state["dataset"], str(qp["series_id"]))
 
+    st.session_state.setdefault("dark_mode", False)
+
+
+def _apply_theme_css() -> None:
+    if not st.session_state.get("dark_mode", False):
+        return
+    st.markdown(
+        """
+        <style>
+        .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+            background-color: #0E1117;
+            color: #F1F5F9;
+        }
+        [data-testid="stSidebar"] {
+            background-color: #161B22;
+            color: #F1F5F9;
+        }
+        [data-testid="stSidebar"] * {
+            color: #F1F5F9;
+        }
+        [data-testid="stMetric"], [data-testid="stVerticalBlockBorderWrapper"] {
+            background-color: #161B22;
+            border-color: #30363D !important;
+        }
+        .stMarkdown, .stCaption, h1, h2, h3, h4, p, label, span {
+            color: #F1F5F9;
+        }
+        code {
+            background-color: #1F2937 !important;
+            color: #93C5FD !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
 
 def _render_sidebar() -> None:
     with st.sidebar:
-        st.title("Stock Planner")
-        st.caption("Forecast and stock decisions, 14 days ahead.")
+        st.toggle("Dark mode", key="dark_mode", icon=":material/dark_mode:")
         st.divider()
 
         def _fmt_ds(val: str) -> str:
@@ -178,4 +213,7 @@ pages = {
 
 pg = st.navigation(pages)
 _render_sidebar()
+_apply_theme_css()
+st.title("Stock Planner")
+st.caption("Forecast and stock decisions, 14 days ahead.")
 pg.run()
