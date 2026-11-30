@@ -2,22 +2,35 @@
 
 Run from the repo root:
   python -m pipeline.analysis.error_overview --dataset favorita
+  python -m pipeline.analysis.error_overview --dataset m5
 
 Reads ONLY the files the app reads, from final_models/<dataset>/ (never the raw data, never config.rows("test")):
   policy_test_preds.parquet   series_id, date, y, yhat (xgb), q_1to1, q_3to1, q_9to1, in_baseline
   model_test_yhat.parquet     series_id, date + one yhat column per model (xgb is cross-checked against the policy yhat)
-  features_test.parquet       series_id, date + the model features (is_holiday, onpromotion, dow, ...)
-  series_meta.csv             series_id, store_nbr, family, city, type, cluster
-and, if it exists, pipeline/datasets/<dataset>/preds/<prefix>_xgb_val.parquet for the val bias per month.
+  features_test.parquet       series_id, date + the model features
+  series_meta.csv             one row per series
+and, if they exist, pipeline/datasets/<dataset>/preds/<prefix>_<model>_val.parquet for the val parts.
+
+Per-dataset differences live in one spec (SPECS, near the top):
+  favorita  series_meta: series_id, store_nbr, family, city, type, cluster. features: is_holiday, onpromotion, dow.
+            policy k at 3:1 = 1.10. Dimensions: family, store, dow, holiday, promo, volume_tier, month.
+            top20_series labels: store_nbr, family. Cross-model group dimension: family (the 10 largest xgb shares).
+  m5        series_meta: series_id, store_id, state_id, item_id, dept_id, cat_id. features: dow (0 = Mon .. 6 = Sun), snap (0/1),
+            event_Cultural, event_National, event_Religious, event_Sporting (0/1). Policy k at 3:1 = 1.50.
+            Dimensions: category (cat_id), dept (dept_id), store (store_id), state (state_id), dow, event ("event" if any of
+            the 4 event flags is > 0), snap ("snap day" / "no snap day"), volume_tier, month. No holiday or promo dimension.
+            top20_series labels: store_id, item_id. Cross-model group dimension: dept (all 7).
+            M5 has no is_holiday column: the script derives is_holiday = any event flag > 0, so that worst_days() (the
+            holiday flag of worst10_days.csv) works unchanged; there it means "event day".
 
 Rows: the headline rows (in_baseline: valid rows with lag_14), the rows every score is computed on.
 WAPE and NSC come from data_prep/metrics.py. bias = sum(yhat) / sum(y) (1.0 = unbiased). share = a group's share
 of the total absolute error. Output (csv + png each) in pipeline/datasets/<dataset>/results/error_analysis/:
   overall.csv / .png            overall WAPE, bias, MAE (+ policy NSC 3:1), then the same per calendar month
                                 (split = test; split = val rows added when the val predictions exist)
-  by_<dim>.csv / .png           WAPE, bias, share of absolute error by family, store, dow, holiday, promo,
-                                volume_tier (quartiles of the series' mean y on the test window), month
-  top20_series.csv / .png       the 20 series with the largest absolute error
+  by_<dim>.csv / .png           WAPE, bias, share of absolute error for every dimension of the dataset (see above;
+                                volume_tier = quartiles of the series' mean y on the test window)
+  top20_series.csv / .png       the 20 series with the largest absolute error (+ the dataset's label columns)
   daily_total.csv / .png        total daily y vs total daily yhat, summed over all series
   policy_coverage_by_month.csv / .png   policy 3:1 (q = k * yhat, k from the val k-scan): share of rows with y <= q,
                                 plain and weighted by yhat
@@ -29,14 +42,14 @@ of the total absolute error. Output (csv + png each) in pipeline/datasets/<datas
                                 the day): date, weekday, total y, total yhat, bias, WAPE, holiday flag (any row with
                                 is_holiday, and the share of rows); also printed
   Cross-model comparison (every point-forecast model of model_test_yhat.parquet, quantile columns xgbq* left out;
-  order: xgb first, then by test WAPE, baselines last; same headline rows and the same month / dow / holiday /
-  volume-tier groups as above):
+  order: xgb first, then by test WAPE, baselines last; same headline rows and the same groups as above):
   models_by_group.csv           long format: split, dimension, group, model, n_rows, WAPE, bias, share_abs_error (within
                                 that model's total), ratio_vs_xgb (WAPE of the model / WAPE of xgb in the same group).
-                                Test: month, dow, holiday, volume_tier (the tiers of by_volume_tier), family (the 10
-                                families with the largest xgb share of absolute error). Val: month, from
-                                preds/<prefix>_<model>_val.parquet on the valid rows all models share (a missing val
-                                file gives a WARNING and that model is left out of the val part)
+                                Test: month, dow, holiday (m5: event), volume_tier (the tiers of by_volume_tier) and the
+                                group dimension (favorita: the 10 families with the largest xgb share of absolute error;
+                                m5: all 7 departments). Val: month, from preds/<prefix>_<model>_val.parquet on the valid
+                                rows all models share (a missing val file gives a WARNING and that model is left out of
+                                the val part; with no xgb val file the val part is skipped)
   models_by_group_ratio.png     one heatmap per dimension (models x groups, cell = ratio_vs_xgb, diverging, centre 1),
                                 the val-month panel next to the test-month panel
   models_residual_corr.csv/.png Pearson correlation of the residuals y - yhat between all model pairs (test headline rows)
@@ -55,11 +68,62 @@ from pipeline.benchmark.stock_kscan import weighted_coverage
 from pipeline.data_prep import metrics
 
 POLICY_Q = "q_3to1"                 # the policy's stock at 3:1 (method B, q = k * yhat)
-POLICY_K_EXPECTED = 1.10
 BASELINES = ["naive14", "wkmean4"]           # listed last in the cross-model comparison
 DOW_ORDER = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 TIER_ORDER = ["Q1 (lowest volume)", "Q2", "Q3", "Q4 (highest volume)"]
 BLUE, ORANGE, GREEN, GREY = "#4C78A8", "#E8833A", "#54A24B", "#888888"
+M5_EVENT_COLS = ["event_Cultural", "event_National", "event_Religious", "event_Sporting"]
+
+
+# ---------- per-dataset spec ----------
+def _raw_favorita(feats):
+    return {"is_holiday": feats["is_holiday"].to_numpy(), "onpromotion": feats["onpromotion"].to_numpy(float)}
+
+
+def _labels_favorita(d):
+    d["holiday"] = np.where(d["is_holiday"] > 0, "holiday", "no holiday")
+    d["promo"] = np.where(d["onpromotion"].isna(), "unknown", np.where(d["onpromotion"] > 0, "on", "off"))
+
+
+def _raw_m5(feats):
+    events = feats[M5_EVENT_COLS].to_numpy(float)
+    return {"is_holiday": (events > 0).any(axis=1).astype(int),          # M5 has no holiday column: any event flag
+            "snap": feats["snap"].to_numpy()}
+
+
+def _labels_m5(d):
+    d["event"] = np.where(d["is_holiday"] > 0, "event", "no event")
+    d["snap_label"] = np.where(d["snap"] > 0, "snap day", "no snap day")
+
+
+SPECS = {
+    "favorita": {
+        "meta_cols": ["store_nbr", "family"],                  # series_meta.csv columns used (besides series_id)
+        "feature_cols": ["is_holiday", "onpromotion"],         # features_test.parquet columns used (besides dow)
+        "raw": _raw_favorita, "labels": _labels_favorita,
+        "dims": {"family": "family", "store": "store_nbr", "dow": "dow", "holiday": "holiday", "promo": "promo",
+                 "volume_tier": "volume_tier", "month": "month"},       # by_<name>.csv -> column of d
+        "ordered": {"dow", "holiday", "promo", "volume_tier", "month"},  # bar charts keep the natural order
+        "policy_k": 1.10,                                      # k of the policy at 3:1 (q = k * yhat)
+        "series_cols": ["store_nbr", "family"],                # label columns of top20_series
+        "group_dim": "family", "group_top": 10, "group_label": "families",   # cross-model group dimension
+        "flag_dim": "holiday", "flag_order": ["no holiday", "holiday"],
+        "cross_dims": ["month", "dow", "holiday", "volume_tier", "family"],
+    },
+    "m5": {
+        "meta_cols": ["store_id", "state_id", "item_id", "dept_id", "cat_id"],
+        "feature_cols": ["snap"] + M5_EVENT_COLS,
+        "raw": _raw_m5, "labels": _labels_m5,
+        "dims": {"category": "cat_id", "dept": "dept_id", "store": "store_id", "state": "state_id", "dow": "dow",
+                 "event": "event", "snap": "snap_label", "volume_tier": "volume_tier", "month": "month"},
+        "ordered": {"dow", "event", "snap", "volume_tier", "month"},
+        "policy_k": 1.50,
+        "series_cols": ["store_id", "item_id"],
+        "group_dim": "dept", "group_top": None, "group_label": "departments",
+        "flag_dim": "event", "flag_order": ["no event", "event"],
+        "cross_dims": ["month", "dow", "event", "volume_tier", "dept"],
+    },
+}
 
 
 # ---------- loading ----------
@@ -69,7 +133,7 @@ def need(df, cols, name):
         raise SystemExit(f"{name}: missing columns {missing}; it has {list(df.columns)}")
 
 
-def load(folder):
+def load(folder, spec):
     def read(name, reader, **kw):
         p = folder / name
         if not p.exists():
@@ -79,9 +143,9 @@ def load(folder):
     pol = read("policy_test_preds.parquet", pd.read_parquet)
     need(pol, ["series_id", "date", "y", "yhat", POLICY_Q, "in_baseline"], "policy_test_preds.parquet")
     feats = read("features_test.parquet", pd.read_parquet)
-    need(feats, ["series_id", "date", "is_holiday", "onpromotion", "dow"], "features_test.parquet")
+    need(feats, ["series_id", "date", "dow"] + spec["feature_cols"], "features_test.parquet")
     meta = read("series_meta.csv", pd.read_csv, dtype=str)
-    need(meta, ["series_id", "store_nbr", "family"], "series_meta.csv")
+    need(meta, ["series_id"] + spec["meta_cols"], "series_meta.csv")
     wide = read("model_test_yhat.parquet", pd.read_parquet, columns=["series_id", "date", "xgb", "wkmean4"])
     for name, d in [("features_test.parquet", feats), ("model_test_yhat.parquet", wide)]:     # same rows, same order
         if len(d) != len(pol) or not (d["series_id"].astype(str).to_numpy() == pol["series_id"].astype(str).to_numpy()).all() \
@@ -95,15 +159,14 @@ def load(folder):
                       "y": pol["y"].to_numpy(float), "yhat": pol["yhat"].to_numpy(float), "q": pol[POLICY_Q].to_numpy(float),
                       "wk": wide["wkmean4"].to_numpy(float),
                       "head": pol["in_baseline"].to_numpy(bool),
-                      "is_holiday": feats["is_holiday"].to_numpy(), "onpromotion": feats["onpromotion"].to_numpy(float),
+                      **spec["raw"](feats),
                       "dow": feats["dow"].to_numpy()})
-    d = d.merge(meta[["series_id", "store_nbr", "family"]], on="series_id", how="left", validate="many_to_one")
-    if d["family"].isna().any():
+    d = d.merge(meta[["series_id"] + spec["meta_cols"]], on="series_id", how="left", validate="many_to_one")
+    if d[spec["meta_cols"]].isna().any().any():
         raise SystemExit("series_meta.csv does not cover every series_id of the test rows")
     d = d[d["head"]].drop(columns="head").reset_index(drop=True)
     d["month"] = d["date"].dt.to_period("M").astype(str)
-    d["holiday"] = np.where(d["is_holiday"] > 0, "holiday", "no holiday")
-    d["promo"] = np.where(d["onpromotion"].isna(), "unknown", np.where(d["onpromotion"] > 0, "on", "off"))
+    spec["labels"](d)
     d["dow"] = d["dow"].astype(int).map(dict(enumerate(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])))
     tiers = pd.qcut(d.groupby("series_id")["y"].mean(), 4, labels=["Q1 (lowest volume)", "Q2", "Q3", "Q4 (highest volume)"])
     d["volume_tier"] = d["series_id"].map(tiers.astype(str))
@@ -371,9 +434,8 @@ def model_group_table(frame, models, dims, split):
     return tab
 
 
-def plot_ratio_heatmaps(tab, orders, models, path):
-    panels = [("test", "month"), ("val", "month"), ("test", "dow"), ("test", "holiday"),
-              ("test", "volume_tier"), ("test", "family")]
+def plot_ratio_heatmaps(tab, orders, models, path, cross_dims):
+    panels = [("test", "month"), ("val", "month")] + [("test", dm) for dm in cross_dims if dm != "month"]
     panels = [pn for pn in panels if ((tab["split"] == pn[0]) & (tab["dimension"] == pn[1])).any()]
     vals = tab["ratio_vs_xgb"].to_numpy(float)
     vals = vals[np.isfinite(vals)]
@@ -438,11 +500,14 @@ def main(argv=None):
     ap.add_argument("--dataset", default="favorita")
     args = ap.parse_args(argv)
     ds = args.dataset.split("_")[0]
+    if ds not in SPECS:
+        raise SystemExit(f"no spec for dataset '{ds}'; add it to SPECS (known: {sorted(SPECS)})")
+    spec = SPECS[ds]
     folder = paths.FINAL_MODELS / ds
     out = paths.results(ds) / "error_analysis"
     out.mkdir(parents=True, exist_ok=True)
 
-    d = load(folder)
+    d = load(folder, spec)
     val = load_val(ds)
     print(f"{len(d):,} headline rows, {d['series_id'].nunique()} series, {d['date'].min().date()} .. {d['date'].max().date()}")
 
@@ -461,9 +526,8 @@ def main(argv=None):
     plot_overall(monthly, out / "overall.png", ov)
 
     # 2. breakdowns
-    dims = {"family": "family", "store": "store_nbr", "dow": "dow", "holiday": "holiday", "promo": "promo",
-            "volume_tier": "volume_tier", "month": "month"}
-    ordered = {"dow", "holiday", "promo", "volume_tier", "month"}
+    dims = spec["dims"]
+    ordered = spec["ordered"]
     tables = {}
     for name, col in dims.items():
         t = breakdown(d, col).rename(columns={col: name})
@@ -474,8 +538,8 @@ def main(argv=None):
         tables[name] = t
 
     # 3. top 20 series
-    s = breakdown(d, ["series_id", "store_nbr", "family"]).sort_values("abs_error", ascending=False).head(20)
-    s = s[["series_id", "store_nbr", "family", "WAPE", "bias", "abs_error", "share_abs_error", "units", "n_rows"]]
+    s = breakdown(d, ["series_id"] + spec["series_cols"]).sort_values("abs_error", ascending=False).head(20)
+    s = s[["series_id"] + spec["series_cols"] + ["WAPE", "bias", "abs_error", "share_abs_error", "units", "n_rows"]]
     s.to_csv(out / "top20_series.csv", index=False)
     plot_series(s.reset_index(drop=True), out / "top20_series.png")
 
@@ -487,8 +551,8 @@ def main(argv=None):
     # 5. policy coverage by month
     pos = d["yhat"] > 0
     k = float((d.loc[pos, "q"] / d.loc[pos, "yhat"]).median())
-    if abs(k - POLICY_K_EXPECTED) > 0.005:
-        print(f"WARNING: the policy's k at 3:1 is {k:.3f} (q / yhat), not {POLICY_K_EXPECTED}")
+    if abs(k - spec["policy_k"]) > 0.005:
+        print(f"WARNING: the policy's k at 3:1 is {k:.3f} (q / yhat), not {spec['policy_k']}")
     rows = []
     for m, g in d.groupby("month"):
         y, yh, q = g["y"].to_numpy(float), g["yhat"].to_numpy(float), g["q"].to_numpy(float)
@@ -516,19 +580,20 @@ def main(argv=None):
     m, models = load_model_columns(folder, d)
     print(f"\ncross-model comparison, test: {len(models)} models included: {', '.join(models)}  "
           f"(xgbq* columns excluded; {len(m):,} headline rows)")
-    fam10 = list(breakdown(m.assign(yhat=m["yhat_xgb"]), "family").sort_values("share_abs_error", ascending=False)["family"].head(10))
-    orders = {("test", "month"): sorted(m["month"].unique()), ("test", "dow"): DOW_ORDER,
-              ("test", "holiday"): ["no holiday", "holiday"], ("test", "volume_tier"): TIER_ORDER, ("test", "family"): fam10}
-    dims = [("month", "month", orders[("test", "month")]), ("dow", "dow", DOW_ORDER),
-            ("holiday", "holiday", orders[("test", "holiday")]), ("volume_tier", "volume_tier", TIER_ORDER),
-            ("family", "family", fam10)]
-    long = model_group_table(m, models, dims, "test")
+    gdim, cross = spec["group_dim"], spec["cross_dims"]
+    gcol = dims[gdim]
+    grp = list(breakdown(m.assign(yhat=m["yhat_xgb"]), gcol).sort_values("share_abs_error", ascending=False)[gcol])[:spec["group_top"]]
+    fixed = {"month": sorted(m["month"].unique()), "dow": DOW_ORDER, "volume_tier": TIER_ORDER,
+             spec["flag_dim"]: spec["flag_order"], gdim: grp}
+    orders = {("test", dim): fixed[dim] for dim in cross}
+    cdims = [(dim, dims[dim], orders[("test", dim)]) for dim in cross]
+    long = model_group_table(m, models, cdims, "test")
     vm, vmodels = load_val_models(ds, models)
     if vm is not None:
         orders[("val", "month")] = sorted(vm["month"].unique())
         long = pd.concat([long, model_group_table(vm, vmodels, [("month", "month", orders[("val", "month")])], "val")], ignore_index=True)
     long.to_csv(out / "models_by_group.csv", index=False)
-    plot_ratio_heatmaps(long, orders, models, out / "models_by_group_ratio.png")
+    plot_ratio_heatmaps(long, orders, models, out / "models_by_group_ratio.png", cross)
 
     resid = pd.DataFrame({mod: m["y"] - m[f"yhat_{mod}"] for mod in models})
     corr = resid.corr(method="pearson")
@@ -542,9 +607,9 @@ def main(argv=None):
           f"policy NSC 3:1 {ov['NSC_3to1_policy']:.4f} | {int(ov['n_rows']):,} rows, {ov['units']:,.0f} units")
     print("\nBy month:")
     print(monthly[["split", "month", "WAPE", "bias", "MAE"]].to_string(index=False, float_format=lambda v: f"{v:.4f}"))
-    fam = tables["family"].sort_values("abs_error", ascending=False).head(10)
-    print("\n10 worst families (largest share of the total absolute error):")
-    print(fam[["family", "WAPE", "bias", "share_abs_error", "n_rows"]].to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+    fam = tables[gdim].sort_values("abs_error", ascending=False).head(10)
+    print(f"\n10 worst {spec['group_label']} (largest share of the total absolute error):")
+    print(fam[[gdim, "WAPE", "bias", "share_abs_error", "n_rows"]].to_string(index=False, float_format=lambda v: f"{v:.4f}"))
     print("\nwkmean4 vs xgb per month (ratio = WAPE wkmean4 / WAPE xgb):")
     print(mm[["split", "month", "WAPE_wkmean4", "WAPE_xgb", "ratio_wkmean4_over_xgb", "bias_wkmean4", "bias_xgb"]]
           .to_string(index=False, float_format=lambda v: f"{v:.4f}"))
