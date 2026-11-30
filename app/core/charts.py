@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from app.core.glossary import FEATURE_GROUPS, GROUP_COLORS
+from app.core.glossary import feature_label, FEATURE_GROUPS, GROUP_COLORS
 
 COLOR_ACTUAL = "#1F2937"
 COLOR_ACTUAL_DARK = "#F1F5F9"
@@ -43,12 +43,34 @@ def _apply_layout(fig: go.Figure, title: str, yaxis_title: str = "", height: int
         font=dict(color=text_color),
         height=height,
         margin=dict(l=16, r=16, t=64, b=24),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0.0),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0.0, font=dict(color=text_color)),
         hovermode="x unified",
-        yaxis=dict(title=yaxis_title, gridcolor=grid_color, zerolinecolor=zero_color),
-        xaxis=dict(showgrid=False),
+        yaxis=dict(title=yaxis_title, gridcolor=grid_color, zerolinecolor=zero_color,
+                   tickfont=dict(color=text_color), linecolor=zero_color),
+        xaxis=dict(showgrid=False, tickfont=dict(color=text_color), linecolor=zero_color),
     )
+    if dark:
+        fig.update_layout(
+            hoverlabel=dict(bgcolor="#1F2937", bordercolor="#475569", font=dict(color=COLOR_ACTUAL_DARK)),
+            modebar=dict(bgcolor="rgba(0,0,0,0)", color="#CBD5E1", activecolor=COLOR_ACTUAL_DARK),
+        )
     return fig
+
+
+def legend_below(fig: go.Figure) -> go.Figure:
+    """Put the legend under the plot, so it cannot collide with the title on narrow columns."""
+    fig.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.18, xanchor="left", x=0.0))
+    fig.update_layout(margin=dict(b=72))
+    return fig
+
+
+def band_color() -> str:
+    """Fill of holiday / event bands: pale amber on light, dark amber on dark."""
+    return "#B45309" if _is_dark() else "#FEF3C7"
+
+
+def band_opacity() -> float:
+    return 0.35 if _is_dark() else 0.45
 
 
 def daily_totals_chart(daily_df: pd.DataFrame, title: str) -> go.Figure:
@@ -97,7 +119,7 @@ def series_forecast_chart(
         for dt in flagged:
             d0 = pd.Timestamp(dt) - pd.Timedelta(bin_days - 1, unit="D") - pd.Timedelta(12, unit="h")
             d1 = pd.Timestamp(dt) + pd.Timedelta(12, unit="h")
-            fig.add_vrect(x0=d0, x1=d1, fillcolor="#FEF3C7", opacity=0.45, line_width=0, layer="below")
+            fig.add_vrect(x0=d0, x1=d1, fillcolor=band_color(), opacity=band_opacity(), line_width=0, layer="below")
 
     decision_dates = (df["date"] - pd.Timedelta(14, unit="D")).dt.strftime("%a %d %b %Y")
 
@@ -180,7 +202,7 @@ def series_forecast_chart(
                 y=[None],
                 mode="markers",
                 name="Holiday band" if "is_holiday" in band_cols else "Event day (shaded)",
-                marker=dict(color="#FDE68A", size=10, symbol="square"),
+                marker=dict(color="#B45309" if _is_dark() else "#FDE68A", size=10, symbol="square"),
                 hoverinfo="skip",
             )
         )
@@ -231,7 +253,7 @@ def k_curve_chart(curves_df: pd.DataFrame, ratio: str, chosen_k: float, title: s
             )
         )
         fig.add_vline(x=1.0, line_dash="dash", line_color=COLOR_BASELINE, annotation_text="k = 1.00 (q = yhat)")
-    return _apply_layout(fig, title, yaxis_title="Validation NSC", height=360)
+    return legend_below(_apply_layout(fig, title, yaxis_title="Validation NSC", height=380))
 
 
 def policy_units_bar_chart(
@@ -240,10 +262,11 @@ def policy_units_bar_chart(
     policy_lost: float,
     policy_left: float,
     title: str,
+    policy_label: str = "With safety factor",
 ) -> go.Figure:
-    """Grouped bars comparing lost sales and leftover units for q = yhat vs q = k * yhat."""
+    """Grouped bars comparing lost sales and leftover units for q = yhat vs the chosen policy."""
     fig = go.Figure()
-    policies = ["Stock the forecast (q = yhat)", "Stock with safety factor (q = k * yhat)"]
+    policies = ["Exactly the forecast", policy_label]
     fig.add_trace(
         go.Bar(
             name="Lost sales (y > q)",
@@ -265,7 +288,7 @@ def policy_units_bar_chart(
         )
     )
     fig.update_layout(barmode="group")
-    return _apply_layout(fig, title, yaxis_title="Units", height=360)
+    return legend_below(_apply_layout(fig, title, yaxis_title="Units", height=380))
 
 
 def promo_sweep_chart(sweep_df: pd.DataFrame, current_promo: float, title: str) -> go.Figure:
@@ -331,14 +354,17 @@ def waterfall_chart(base_value: float, contribs: pd.Series, final_pred: float, t
     top = ordered.iloc[:top_n]
     other_sum = float(ordered.iloc[top_n:].sum()) if len(ordered) > top_n else 0.0
 
-    labels = ["Baseline (average)"] + list(top.index)
+    labels = ["Baseline (average)"] + [feature_label(f) for f in top.index]
+    raw = ["base value"] + list(top.index)
     measures = ["absolute"] + ["relative"] * len(top)
     values = [base_value] + [float(v) for v in top.values]
     if len(ordered) > top_n:
         labels.append("Other features")
+        raw.append(f"{len(ordered) - top_n} features")
         measures.append("relative")
         values.append(other_sum)
     labels.append("Forecast (yhat)")
+    raw.append("yhat")
     measures.append("total")
     values.append(final_pred)
 
@@ -348,15 +374,20 @@ def waterfall_chart(base_value: float, contribs: pd.Series, final_pred: float, t
             measure=measures,
             x=labels,
             y=values,
-            connector=dict(line=dict(color="#CBD5E1", width=1)),
+            connector=dict(line=dict(color="#475569" if _is_dark() else "#CBD5E1", width=1)),
             increasing=dict(marker=dict(color=COLOR_FORECAST)),
             decreasing=dict(marker=dict(color=COLOR_LOST)),
             totals=dict(marker=dict(color=_actual_color())),
             text=[f"{v:+,.1f}" if m == "relative" else f"{v:,.1f}" for v, m in zip(values, measures)],
             textposition="outside",
+            customdata=raw,
+            hovertemplate="%{x}<br>model input: %{customdata}<br>%{text} units<extra></extra>",
         )
     )
-    return _apply_layout(fig, title, yaxis_title="Units", height=430)
+    fig = _apply_layout(fig, title, yaxis_title="Units", height=470)
+    fig.update_layout(hovermode="closest")
+    fig.update_xaxes(tickangle=-30)
+    return fig
 
 
 def importance_bar_chart(imp_df: pd.DataFrame, title: str) -> go.Figure:
@@ -364,21 +395,24 @@ def importance_bar_chart(imp_df: pd.DataFrame, title: str) -> go.Figure:
     d = imp_df.sort_values("importance", ascending=True).copy()
     d["group"] = d["feature"].map(lambda f: FEATURE_GROUPS.get(f, "Other"))
     d["color"] = d["group"].map(lambda g: GROUP_COLORS.get(g, COLOR_BASELINE))
+    d["label"] = d["feature"].map(feature_label)
 
     fig = go.Figure()
     for group_name, grp in d.groupby("group", sort=False):
         fig.add_trace(
             go.Bar(
                 x=grp["importance"],
-                y=grp["feature"],
+                y=grp["label"],
                 orientation="h",
                 name=group_name,
                 marker_color=GROUP_COLORS.get(group_name, COLOR_BASELINE),
-                hovertemplate="%{y}: %{x:.4f}<extra>" + group_name + "</extra>",
+                customdata=grp["feature"],
+                hovertemplate="%{y}<br>model input: %{customdata}<br>importance %{x:.4f}<extra>" + group_name + "</extra>",
             )
         )
     fig = _apply_layout(fig, title, yaxis_title="", height=max(380, 22 * len(d) + 80))
-    fig.update_layout(barmode="stack")
+    fig.update_layout(barmode="stack", hovermode="closest")
+    fig.update_yaxes(categoryorder="array", categoryarray=list(d["label"]))
     fig.update_xaxes(title_text="Feature importance")
     return fig
 

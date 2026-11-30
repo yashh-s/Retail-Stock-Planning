@@ -25,18 +25,18 @@ if not check_dataset_ready(ds):
 TAKEAWAYS = {
     "favorita": (
         "- **Calendar features matter most.** Adding `dow`, `month` and `day_of_month` cuts XGBoost "
-        "validation WAPE by about 0.017, the largest single step.\n"
+        "validation WAPE by about 1.7 pp, the largest single step.\n"
         "- **`onpromotion` is a real input, not a rounding error.** Removing it from the full set costs XGBoost "
-        "about 0.005 WAPE (the \"all minus onpromotion\" row).\n"
+        "about 0.5 pp of WAPE (the \"all minus onpromotion\" row).\n"
         "- **PCA does not help tree models.** Compressing the sales block (`pca_xgb`, `pca_rf`) does not beat the "
         "uncompressed models, so the app keeps the full feature set."
     ),
     "m5": (
         "- **Rolling statistics matter most.** Adding the rolling means and standard deviation to the lags cuts XGBoost "
-        "validation WAPE by about 0.028, the largest single step.\n"
+        "validation WAPE by about 2.8 pp, the largest single step.\n"
         "- **Memory and aggregates are within noise.** The `+ memory` and `+ aggregates` steps move WAPE by less "
-        "than 0.001, in either direction.\n"
-        "- **The price assumption is cheap.** Using a 14-day-old price instead of `sell_price` costs under 0.001 "
+        "than 0.1 pp, in either direction.\n"
+        "- **The price assumption is cheap.** Using a 14-day-old price instead of `sell_price` costs under 0.1 pp "
         "WAPE (the \"price as of t-14\" row), so the assumption that day t's price is known in advance changes little.\n"
         "- **PCA does not help tree models.** Compressing the sales block (`pca_xgb`, `pca_rf`) does not beat the "
         "uncompressed models, so the app keeps the full feature set."
@@ -47,7 +47,7 @@ ABLATION_PATH = f"final_models/{ds}/ablation.csv"
 REQUIRED = ["step", "kind", "model", "WAPE"]
 
 # The takeaways do not depend on the chart, so they are shown first and always.
-st.markdown("**Key takeaways**\n" + TAKEAWAYS.get(ds, ""))
+st.markdown("**Key takeaways** (pp = percentage points of WAPE)\n" + TAKEAWAYS.get(ds, ""))
 if ds not in TAKEAWAYS:
     st.warning(f"No takeaways text is defined for dataset `{ds}`.")
 
@@ -84,7 +84,7 @@ def _draw_steps(steps_df: pd.DataFrame) -> None:
     fig = _apply_layout(fig, "", yaxis_title="Validation WAPE (%)", height=420)
     fig.update_layout(barmode="group", showlegend=True)
     fig.update_yaxes(range=[max(lo - pad, 0), hi + pad])
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig, width="stretch", theme=None)
     st.caption("The y-axis does not start at zero, so the differences between steps are visible.")
     show = [c for c in ["step", "kind", "model", "n_features", "WAPE", "delta_WAPE", "NSC_3to1", "MAE", "fit_s"] if c in steps_df.columns]
     st.dataframe(steps_df[show], width="stretch", hide_index=True)
@@ -156,7 +156,7 @@ if ab is None or ab.empty or not set(REQUIRED).issubset(ab.columns):
                 )
             )
             _apply_layout(fig, "Validation WAPE: full features vs control vs PCA compression", yaxis_title="Validation WAPE (%)", height=380)
-            st.plotly_chart(fig, width="stretch")
+            st.plotly_chart(fig, width="stretch", theme=None)
             st.dataframe(sub[["model", "n_features", "K", "WAPE", "NSC_3to1", "fit_s"]], width="stretch", hide_index=True)
 
 render_how_to_read("ablation")

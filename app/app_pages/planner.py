@@ -54,14 +54,14 @@ if cap_warn:
     st.warning(cap_warn)
 
 # Frozen report policy: 1:1 and 3:1 -> q = k * yhat (method B); 9:1 -> saved q_9to1 (xgbq90, method C).
-# Any other ratio (or custom weights) uses method B.
+# Custom weights use method B.
 FROZEN = {"1:1": None, "3:1": None, "9:1": "q_9to1"}
 frozen = (not use_custom) and ratio_label in FROZEN
 saved_q_col = FROZEN.get(ratio_label) if frozen else None
 if not frozen:
-    shown = f"c_u = {c_u:g}, c_o = {c_o:g}" if use_custom else ratio_label
     st.caption(
-        f"Only 1:1, 3:1 and 9:1 are frozen report ratios; at {shown} the planner uses q = k · yhat (method B)."
+        f"Custom costs (lost sale {c_u:g} : leftover {c_o:g}) use the safety factor k = {k_val:.2f}, "
+        "interpolated from the k values chosen on validation data."
     )
 
 scope = st.radio(
@@ -109,67 +109,69 @@ else:
     )
 
 if saved_q_col and saved_stats is None:
-    st.warning(f"`{saved_q_col}` is missing from policy_test_preds.parquet; showing q = k · yhat instead.")
+    st.warning("The quantile model's stock quantities are missing from the saved predictions; using the safety factor instead.")
     saved_q_col = None
 use_saved = saved_q_col is not None
 pol_stats = saved_stats if use_saved else k_stats
-pol_name = "q_9to1 (xgbq90)" if use_saved else "k·yhat"
+QUANT_NAME = "Quantile model (90th-percentile forecast)"
+pol_name = QUANT_NAME if use_saved else "Safety factor (k × forecast)"
 
 
-def _cost_words(name: str, a: float, b: float, other: str) -> str:
+def _saving(a: float, b: float) -> str:
+    """Short, plain delta: how a policy's cost compares with a reference (a - b)."""
     d = a - b
     if abs(d) < 5e-4:
-        return f"{name} costs the same as {other}"
-    return f"{name} costs {abs(d):.3f} {'more' if d > 0 else 'less'} than {other}"
+        return "same cost"
+    return f"saves {abs(d):.3f}" if d < 0 else f"costs {d:.3f} more"
 
 
 st.caption(
     f"Scope: **{scope_label}** · Target service level **τ = {tau_val:.2f}** · "
-    f"Validation safety multiplier **k = {k_val:.2f}** *(k is fixed on validation data; the test window is never used to choose it.)*"
+    f"Safety factor **k = {k_val:.2f}** *(k is fixed on validation data; the test window is never used to choose it.)*"
 )
 
-if not use_saved and scope != "All series" and k_stats["nsc"] > naive_stats["nsc"]:
+if scope != "All series":  # at every ratio: k (and the 9:1 policy) are set on all series, not this one
     st.caption("k is tuned on all series; for a single series it can cost more. Use All series for the headline result.")
 
 cols = st.columns(5 if use_saved else 4)
 if use_saved:
     bordered_metric(
         cols[0],
-        "NSC, frozen policy",
+        "Cost with the quantile model",
         f"{pol_stats['nsc']:.3f}",
-        delta=_cost_words("q_9to1", pol_stats["nsc"], naive_stats["nsc"], "q = yhat"),
+        delta=_saving(pol_stats["nsc"], naive_stats["nsc"]),
         delta_color="off",
-        help="Normalized stocking cost of the frozen 9:1 report policy: q = q_9to1, the saved xgbq90 quantile "
-        "forecast (method C). " + TOOLTIPS["nsc"],
+        help="Stock = the quantile model's 90th-percentile forecast (the report's policy at 9:1). "
+        "The change is compared with stocking exactly the forecast. " + TOOLTIPS["nsc"],
     )
     bordered_metric(
         cols[1],
-        "NSC with k",
+        "Cost with safety factor",
         f"{k_stats['nsc']:.3f}",
-        delta=_cost_words("k·yhat", k_stats["nsc"], pol_stats["nsc"], "q_9to1"),
+        delta=_saving(k_stats["nsc"], pol_stats["nsc"]),
         delta_color="off",
-        help="Comparison: stock the point forecast times the validation safety factor, q = k · yhat (method B). "
+        help="For comparison: stock = forecast × safety factor k. The change is compared with the quantile model. "
         + TOOLTIPS["nsc"],
     )
     rest = cols[2:]
 else:
     bordered_metric(
         cols[0],
-        "NSC with k",
+        "Cost with safety factor",
         f"{k_stats['nsc']:.3f}",
-        delta=_cost_words("k·yhat", k_stats["nsc"], naive_stats["nsc"], "q = yhat"),
+        delta=_saving(k_stats["nsc"], naive_stats["nsc"]),
         delta_color="off",
-        help="Normalized stocking cost when stocking the forecast times the validation safety factor, "
-        "q = k · yhat (method B). " + TOOLTIPS["nsc"],
+        help="Stock = forecast × safety factor k (k chosen on validation data). "
+        "The change is compared with stocking exactly the forecast. " + TOOLTIPS["nsc"],
     )
     rest = cols[1:]
 bordered_metric(
     rest[0],
-    "NSC at q = yhat",
+    "Cost at exact forecast",
     f"{naive_stats['nsc']:.3f}",
-    delta="Baseline policy",
+    delta="baseline",
     delta_color="off",
-    help="Normalized stocking cost when stocking exactly the forecast, q = yhat (method A). " + TOOLTIPS["nsc"],
+    help="Cost if we stock exactly the forecast: stock = the forecast itself, with no safety stock. " + TOOLTIPS["nsc"],
 )
 bordered_metric(
     rest[1],
@@ -177,57 +179,65 @@ bordered_metric(
     f"{pol_stats['lost_units']:,.0f} lost",
     delta=f"{pol_stats['leftover_units']:,.0f} leftover",
     delta_color="off",
-    help=f"Total shortfall units (y > q) and excess units (q > y) under q = {pol_name}.",
+    help=f"Units customers wanted but we did not have, and units left on the shelf, with: {pol_name}.",
 )
 bordered_metric(
     rest[2],
-    "Coverage (y <= q)",
+    "Days fully stocked",
     f"{pol_stats['coverage'] * 100:.1f}%",
-    delta=f"Target τ = {tau_val * 100:.1f}%",
+    delta=f"target {tau_val * 100:.0f}%",
     delta_color="off",
-    help=f"Share of days with y <= q under q = {pol_name}. " + TOOLTIPS["coverage"],
+    help=f"Share of days when the stock covered all demand, with: {pol_name}. " + TOOLTIPS["coverage"],
 )
 
 if use_saved:
-    pol_9 = scores[(scores["model"] == "policy") & (scores["ratio"] == "9:1")]
-    xgb_b9 = scores[(scores["model"] == "xgb") & (scores["method"] == "B") & (scores["ratio"] == "9:1")]
-    if not pol_9.empty and not xgb_b9.empty:
-        st.info(
-            "At 9:1 the frozen report policy is the quantile model `xgbq90` (method C): the stock is the saved "
-            f"`q_9to1` column. Report test NSC across all series: **{float(pol_9['NSC'].iloc[0]):.3f}** for "
-            f"`q_9to1`, compared with **{float(xgb_b9['NSC'].iloc[0]):.3f}** for `q = k · yhat`."
-        )
+    st.info(
+        f"At 9:1 a lost sale costs nine times a leftover unit, so the planner stocks with a **{QUANT_NAME.lower()}**: "
+        "a forecast set high enough to cover demand on about 90% of days.\n\n"
+        "The quantile model was fixed as the 9:1 policy before testing; the safety-factor result is shown for "
+        "comparison and can be lower."
+    )
+    with st.expander("Details", expanded=False):
+        pol_9 = scores[(scores["model"] == "policy") & (scores["ratio"] == "9:1")]
+        xgb_b9 = scores[(scores["model"] == "xgb") & (scores["method"] == "B") & (scores["ratio"] == "9:1")]
+        lines = [
+            "- Quantile model: `xgbq90` (XGBoost trained on the 0.9 quantile loss); stock column `q_9to1` in "
+            "`policy_test_preds.parquet` (method C in the report).",
+            f"- Safety factor: `q = k · yhat` with k = {k_val:.2f} from `k_table.csv` (method B).",
+        ]
+        if not pol_9.empty and not xgb_b9.empty:
+            lines.append(
+                f"- Report test NSC over all series (`test_scores.csv`): {float(pol_9['NSC'].iloc[0]):.3f} for `q_9to1`, "
+                f"{float(xgb_b9['NSC'].iloc[0]):.3f} for `q = k · yhat`."
+            )
+        st.markdown("\n".join(lines))
 
-ch1, ch2 = st.columns(2)
-with ch1:
+st.plotly_chart(
+    policy_units_bar_chart(
+        naive_stats["lost_units"],
+        naive_stats["leftover_units"],
+        pol_stats["lost_units"],
+        pol_stats["leftover_units"],
+        "Lost sales and leftover stock",
+        policy_label="Quantile model" if use_saved else "With safety factor",
+    ),
+    width="stretch", theme=None)
+
+with st.expander("How k was chosen", expanded=False):
     if curves is not None and not curves.empty:
         nearest_ratio = min(
             k_table[k_table["model"] == "xgb"].itertuples(),
             key=lambda r: abs(r.tau - tau_val),
         ).ratio
-        st.plotly_chart(
-            k_curve_chart(
-                curves,
-                nearest_ratio,
-                k_val,
-                f"Validation cost curve at {nearest_ratio}: k = {k_val:.2f} minimizes NSC",
-            ),
-            width="stretch",
+        st.caption(
+            "On validation data, each k from the scan was tried and the cost (NSC) measured; the planner uses "
+            "the k with the lowest cost. The test window was never used."
         )
+        st.plotly_chart(
+            k_curve_chart(curves, nearest_ratio, k_val, f"Validation cost by k at {nearest_ratio}"),
+            width="stretch", theme=None)
     else:
-        st.info("Validation k-curves file (`k_curves.csv`) is not available.")
-
-with ch2:
-    st.plotly_chart(
-        policy_units_bar_chart(
-            naive_stats["lost_units"],
-            naive_stats["leftover_units"],
-            pol_stats["lost_units"],
-            pol_stats["leftover_units"],
-            f"Lost sales and leftovers: q = yhat vs q = {pol_name}",
-        ),
-        width="stretch",
-    )
+        st.info("The validation cost curves (`k_curves.csv`) are not available.")
 
 def _plan_table(src: pd.DataFrame, k: float, q_col: str | None) -> pd.DataFrame:
     """q follows the policy shown above: the saved column (9:1) or k * yhat."""

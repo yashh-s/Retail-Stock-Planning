@@ -34,6 +34,16 @@ render_page_header(
 )
 
 
+CHECKBOX_LABELS = {
+    "snap": "SNAP day",
+    "is_holiday": "Holiday",
+    "event_National": "National event",
+    "event_Religious": "Religious event",
+    "event_Cultural": "Cultural event",
+    "event_Sporting": "Sporting event",
+}
+
+
 def older_price(price: float, chg_4w: float) -> float:
     """The price 28 days earlier, recovered from the table's price_chg_4w = sell_price(t) / sell_price(t - 28) - 1
     (pipeline/data_prep/features.py, _m5). NaN when it cannot be recovered."""
@@ -113,7 +123,7 @@ with st.form("what_if_form"):
                 )
             elif col_name in ("is_holiday", "snap") or col_name.startswith("event_"):
                 edited_vals[col_name] = int(
-                    st.checkbox(col_name.replace("_", " ").title(), value=bool(int(cur_val) if not pd.isna(cur_val) else 0))
+                    st.checkbox(CHECKBOX_LABELS.get(col_name, col_name.replace("_", " ").title()), value=bool(int(cur_val) if not pd.isna(cur_val) else 0))
                 )
             elif col_name == "sell_price":
                 if pd.isna(cur_val):
@@ -175,8 +185,7 @@ if "onpromotion" in row.columns:
             float(edited_vals.get("onpromotion", 0)),
             f"{series_label_for_id(meta, sid, ds)}: model response across promotion counts",
         ),
-        width="stretch",
-    )
+        width="stretch", theme=None)
     st.caption(
         "Note: This curve shows the model's learned response, not a proven causal effect "
         "(in historical data, promotions coincide with high-demand seasons)."
@@ -197,8 +206,7 @@ if "sell_price" in edited_vals and pd.notna(orig_price) and "price_chg_4w" in ro
             float(edited_vals["sell_price"]),
             f"{series_label_for_id(meta, sid, ds)}: model response across sell prices (0.5x to 1.5x of the day's price)",
         ),
-        width="stretch",
-    )
+        width="stretch", theme=None)
     st.caption(
         "Note: This curve shows the model's learned response, not a proven causal effect "
         "(in historical data, price cuts coincide with other demand drivers)."

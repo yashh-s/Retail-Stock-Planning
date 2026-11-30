@@ -91,10 +91,10 @@ bordered_metric(k4, "Final model fit time & size", fit_txt, delta=size_txt, delt
 
 ch1, ch2 = st.columns(2)
 with ch1:
-    st.plotly_chart(leaderboard_wape_chart(board, "Test WAPE across all models and baselines"), width="stretch")
+    st.plotly_chart(leaderboard_wape_chart(board, "Test WAPE across all models and baselines"), width="stretch", theme=None)
 with ch2:
     if "fit_s" in board.columns:
-        st.plotly_chart(wape_vs_time_chart(board, "Accuracy vs training time", final_model=str(winner_row["model"])), width="stretch")
+        st.plotly_chart(wape_vs_time_chart(board, "Accuracy vs training time", final_model=str(winner_row["model"])), width="stretch", theme=None)
 
 st.subheader("Full test comparison table")
 disp = board.drop(columns=["is_baseline", "is_winner", "params"], errors="ignore").copy()
@@ -119,6 +119,10 @@ def _highlight_rows(row_s):
 st.caption(
     "Sorted by test WAPE. The highlighted row is the **Final model (chosen on validation)**; "
     "grey rows are baselines."
+)
+st.caption(
+    "The final model is chosen on validation; test differences of a few tenths of a point between close models "
+    "are within noise."
 )
 st.dataframe(disp.style.apply(_highlight_rows, axis=1), width="stretch", hide_index=True)
 

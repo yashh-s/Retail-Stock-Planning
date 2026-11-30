@@ -56,6 +56,20 @@ n_series = len(headline_series_ids(ds))  # series with at least one in_baseline 
 test_start = format_date(split["test_start"]) if split else format_date(preds["date"].min())
 n_test = split["n_test"] if split else preds["date"].nunique()
 
+with st.container(border=True):
+    st.markdown(
+        "**Start here**\n"
+        "1. Pick a **dataset** and a **cost ratio** (how much a lost sale costs compared with a leftover unit) "
+        "in the row at the top.\n"
+        "2. Open **Forecast explorer** to see the forecast, the recommended stock and what really sold for one product.\n"
+        "3. Use **What-if simulator** to change promotions or holidays (Favorita) or price, SNAP days and events "
+        "(Walmart) and watch the model re-forecast."
+    )
+    st.caption(
+        "The What-if and Why-this-forecast pages run the trained XGBoost model live on your inputs; "
+        "they are not precomputed charts."
+    )
+
 col1, col2, col3, col4 = st.columns(4)
 with col1:
     bordered_metric(st, 
@@ -79,14 +93,11 @@ with col3:
         f"{n_series:,}",
         help="Series with at least one headline (in_baseline) test row: the series every test score covers.",
     )
+test_end = format_date(split["test_end"]) if split else format_date(preds["date"].max())
 with col4:
-    bordered_metric(st, 
-        "Test window",
-        test_start,
-        delta=f"{n_test} days",
-        delta_color="off",
-        help="Held-out test period evaluated once.",
-    )
+    with st.container(border=True):
+        st.metric("Test window", f"{n_test} days", help="Held-out test period, evaluated once.")
+        st.caption(f"{test_start} – {test_end}")
 
 daily = daily_totals(ds)
 st.plotly_chart(
@@ -94,8 +105,7 @@ st.plotly_chart(
         daily,
         f"Total daily sales vs forecast across all {n_series:,} series (k = {k_val:.2f} at {ratio})",
     ),
-    width="stretch",
-)
+    width="stretch", theme=None)
 
 st.subheader("Where to next")
 c1, c2, c3 = st.columns(3)

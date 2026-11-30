@@ -9,3 +9,7 @@ fileWatcherType = "none"
 
 [browser]
 gatherUsageStats = false
+
+[client]
+# Hides the Deploy button and the developer menu items.
+toolbarMode = "minimal"

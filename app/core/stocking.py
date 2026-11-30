@@ -6,7 +6,10 @@ import pandas as pd
 
 from pipeline.data_prep import metrics
 
+# Ratios in the validation k table (used for k interpolation limits and messages)
 RATIO_OPTIONS = ["1:1", "2:1", "3:1", "5:1", "9:1", "19:1"]
+# Ratios offered by the header slider: the ones the report and the quantile models cover
+SLIDER_RATIOS = ["1:1", "3:1", "9:1"]
 DEFAULT_RATIO = "3:1"
 
 

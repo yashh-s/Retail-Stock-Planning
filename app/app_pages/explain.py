@@ -13,7 +13,7 @@ from app.core.data import (
     series_features,
     series_label_for_id,
 )
-from app.core.glossary import FEATURE_GROUPS
+from app.core.glossary import FEATURE_GROUPS, feature_label
 from app.core.model import explain_row, load_xgb_bundle
 from app.core.ui import bordered_metric, check_dataset_ready, render_how_to_read, render_page_header
 
@@ -68,11 +68,11 @@ if view == "This forecast":
     bordered_metric(c1, "Baseline (average)", f"{base_val:,.1f}")
     bordered_metric(c2, "Final forecast (yhat)", f"{clipped_pred:,.1f}")
     if not pos.empty:
-        bordered_metric(c3, "Top upward driver", pos.index[0], delta=f"{pos.iloc[0]:+,.1f}", delta_color="off")
+        bordered_metric(c3, "Top upward driver", feature_label(pos.index[0]), delta=f"{pos.iloc[0]:+,.1f}", delta_color="off", help=f"Model input: {pos.index[0]}")
     else:
         bordered_metric(c3, "Top upward driver", "None")
     if not neg.empty:
-        bordered_metric(c4, "Top downward driver", neg.index[0], delta=f"{neg.iloc[0]:+,.1f}", delta_color="off")
+        bordered_metric(c4, "Top downward driver", feature_label(neg.index[0]), delta=f"{neg.iloc[0]:+,.1f}", delta_color="off", help=f"Model input: {neg.index[0]}")
     else:
         bordered_metric(c4, "Top downward driver", "None")
 
@@ -82,10 +82,14 @@ if view == "This forecast":
     top_groups = {FEATURE_GROUPS.get(f, "other").lower() for f in top_two}
     promo_note = ""
     if "onpromotion" in contribs.index and abs(contribs["onpromotion"]) >= 1.0:
-        promo_note = f"; `onpromotion` adds {contribs['onpromotion']:+,.1f} units"
+        promo_note = f"; items on promotion add {contribs['onpromotion']:+,.1f} units"
     st.info(
         f"Most of this forecast comes from **{' and '.join(sorted(top_groups))}** "
-        f"(`{'`, `'.join(top_two)}`){promo_note}."
+        f"({' and '.join(feature_label(f).lower() if i else feature_label(f) for i, f in enumerate(top_two))}){promo_note}."
+    )
+    st.caption(
+        "Model input names: " + ", ".join(f"{feature_label(f)} = `{f}`" for f in top_two)
+        + ". Hover a bar to see the input name; sales inputs stop 14 days before the forecast day (t - 14)."
     )
 
     st.plotly_chart(
@@ -95,8 +99,7 @@ if view == "This forecast":
             clipped_pred,
             f"{series_label_for_id(meta, sid, ds)} on {format_date(sel_date)}: feature contributions",
         ),
-        width="stretch",
-    )
+        width="stretch", theme=None)
 
 else:
     models = available_importances(ds)
@@ -112,7 +115,6 @@ else:
 
     st.plotly_chart(
         importance_bar_chart(imp_df, f"{sel_model}: feature importance by feature group"),
-        width="stretch",
-    )
+        width="stretch", theme=None)
 
 render_how_to_read("explain")

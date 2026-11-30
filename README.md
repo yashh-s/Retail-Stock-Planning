@@ -13,6 +13,15 @@ python -m pipeline.data_prep.download   # -> pipeline/datasets/favorita/raw/favo
 Run every script **from the repo root** as a module (`python -m pipeline.<package>.<script>`), never as
 `python path/to/script.py`.
 
+## Run the app
+The app needs only the committed `final_models/` folder (no download, no pipeline run):
+```powershell
+streamlit run app/streamlit_app.py          # from the repo root; opens on http://localhost:8501
+python -m app.tests.check_numbers           # optional: live model and planner maths vs the saved results
+python -m app.tests.smoke_test              # optional: every page x dataset runs
+```
+Details in `app/README.md`. File watching is off (`.streamlit/config.toml`), so restart after code changes.
+
 ## Layout
 ```
 ml_project/

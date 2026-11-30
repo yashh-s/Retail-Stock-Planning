@@ -112,8 +112,7 @@ if cadence == "Weekly":
 if view == "Error":
     st.plotly_chart(
         series_error_bars_chart(plot_df, f"{series_title}: daily forecast error (y - yhat)"),
-        width="stretch",
-    )
+        width="stretch", theme=None)
 else:
     st.plotly_chart(
         series_forecast_chart(
@@ -123,8 +122,7 @@ else:
             compare_label=compare_col,
             bin_days=7 if cadence == "Weekly" else 1,
         ),
-        width="stretch",
-    )
+        width="stretch", theme=None)
 
 with st.expander("Daily forecast and stocking table", expanded=False):
     show_cols = ["date", "decision_date", "y", "yhat", "q"]

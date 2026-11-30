@@ -34,16 +34,16 @@ overall_wape = float(df["abs_err"].sum() / overall_y) if overall_y > 0 else 0.0
 overall_bias = float(df["yhat"].sum() / overall_y) if overall_y > 0 else 1.0
 
 if ds == "favorita":
-    breakdowns = {
+    breakdowns = {  # plainest first
         "Product family": "family",
         "Store": "store_nbr",
-        "City": "city",
-        "Store type": "type",
-        "Cluster": "cluster",
         "Month": "month",
         "Day of week": "dow",
         "Holiday": "holiday_flag",
         "Promotion": "onpromotion_flag",
+        "City": "city",
+        "Store type": "type",
+        "Cluster": "cluster",
         "Volume tier": "volume_tier",
         "Restart rows": "restart_rows",
     }
@@ -61,6 +61,26 @@ else:
         "Restart rows": "restart_rows",
     }
 
+BREAKDOWN_HELP = {
+    "Product family": "Favorita's product groups (32 in this data), such as GROCERY I or PRODUCE.",
+    "Category": "Walmart's three product categories: FOODS, HOBBIES and HOUSEHOLD.",
+    "Department": "Walmart departments inside each category (for example FOODS_3).",
+    "Store": "One bar per store.",
+    "State": "The US state of the store (CA, TX or WI).",
+    "City": "The city where the store is.",
+    "Store type": "Favorita's own store type label (A to E), taken from its store list.",
+    "Cluster": "Favorita's grouping of similar stores (17 clusters), taken from its store list.",
+    "Month": "Calendar month of the forecast day.",
+    "Day of week": "Weekday of the forecast day.",
+    "Holiday": "Forecast days marked as a holiday in Favorita's holiday calendar versus other days.",
+    "Promotion": "Forecast days with at least one item of the family on promotion versus none.",
+    "SNAP day": "Days when food-stamp (SNAP) benefits are paid in the store's state versus other days.",
+    "Event day": "Days with a sporting, cultural, national or religious event versus other days.",
+    "Volume tier": "Series split into four equal groups by their average daily sales, from Low to High.",
+    "Restart rows": "Days of series that restarted after a gap, so there were no sales 14 days earlier; "
+    "these days are not in the headline WAPE.",
+}
+
 n_restart = int((~df_all["in_baseline"]).sum())
 avail_breakdowns = {k: v for k, v in breakdowns.items() if v in df_all.columns}
 if n_restart == 0:  # nothing to compare (every valid row is a headline row)
@@ -73,14 +93,13 @@ sel_label = st.radio(
     key=f"err_breakdown_{ds}",
 )
 group_col = avail_breakdowns[sel_label]
+if sel_label in BREAKDOWN_HELP:
+    st.caption(BREAKDOWN_HELP[sel_label])
 
 # Every breakdown uses the headline rows, except "Restart rows", which compares them with the rest
 base = df_all if group_col == "restart_rows" else df
 if group_col == "restart_rows":
-    st.caption(
-        "Restart rows are valid test rows that are not in the headline set (no lag_14, because the series "
-        f"restarted after a gap): {n_restart:,} rows. They are not part of the headline WAPE."
-    )
+    st.caption(f"{n_restart:,} restart rows in the test window.")
 
 grp = (
     base.groupby(group_col, observed=True, as_index=False)
@@ -112,96 +131,94 @@ c1, c2 = st.columns(2)
 with c1:
     st.plotly_chart(
         group_wape_chart(grp, overall_wape, f"Test WAPE by {sel_label.lower()}"),
-        width="stretch",
-    )
+        width="stretch", theme=None)
 with c2:
     st.plotly_chart(
         group_bias_chart(grp, f"Forecast bias by {sel_label.lower()}"),
-        width="stretch",
-    )
+        width="stretch", theme=None)
 
 # Store x Family (or Store x Dept) heatmap; a click on a cell opens that cell in the Explorer
 row_dim = "store_nbr" if ds == "favorita" else "store_id"
 col_dim = "family" if ds == "favorita" else "dept_id"
 if row_dim in df.columns and col_dim in df.columns:
-    st.subheader(f"{row_dim} x {col_dim} WAPE heatmap")
-    hm = (
-        df.groupby([row_dim, col_dim], observed=True, as_index=False)
-        .agg(y=("y", "sum"), abs_err=("abs_err", "sum"))
-    )
-    hm[row_dim] = hm[row_dim].astype(str)
-    hm[col_dim] = hm[col_dim].astype(str)
-    hm["WAPE"] = np.where(hm["y"] > 0, hm["abs_err"] / hm["y"] * 100.0, np.nan)
-    row_cats = sorted(hm[row_dim].unique(), key=lambda x: (0, int(x)) if x.isdigit() else (1, x))
-    col_cats = sorted(hm[col_dim].unique())
-    piv = hm.pivot(index=row_dim, columns=col_dim, values="WAPE").reindex(index=row_cats, columns=col_cats)
-
-    # Favorita: a few outlier cells reach ~1,500% WAPE, so the colour scale is capped at the 95th percentile
-    z_kw: dict = {}
-    hm_caption = "Click a cell to open that store and product group in the Forecast explorer."
-    if ds == "favorita" and hm["WAPE"].notna().any():
-        z_cap = float(np.nanpercentile(hm["WAPE"], 95))
-        z_kw = {"zmin": 0.0, "zmax": z_cap}
-        hm_caption += (
-            f" Colours are capped at the 95th percentile of cell WAPE ({z_cap:.0f}%); darker cells may be higher. "
-            "Hover shows the real value."
+    with st.expander(f"Advanced: store x {'family' if ds == 'favorita' else 'department'} heatmap", expanded=False):
+        hm = (
+            df.groupby([row_dim, col_dim], observed=True, as_index=False)
+            .agg(y=("y", "sum"), abs_err=("abs_err", "sum"))
         )
-    st.caption(hm_caption)
+        hm[row_dim] = hm[row_dim].astype(str)
+        hm[col_dim] = hm[col_dim].astype(str)
+        hm["WAPE"] = np.where(hm["y"] > 0, hm["abs_err"] / hm["y"] * 100.0, np.nan)
+        row_cats = sorted(hm[row_dim].unique(), key=lambda x: (0, int(x)) if x.isdigit() else (1, x))
+        col_cats = sorted(hm[col_dim].unique())
+        piv = hm.pivot(index=row_dim, columns=col_dim, values="WAPE").reindex(index=row_cats, columns=col_cats)
 
-    fig_hm = go.Figure(
-        go.Heatmap(
-            z=piv.to_numpy(),
-            x=col_cats,
-            y=row_cats,
-            colorscale="Blues",
-            colorbar=dict(title="WAPE (%)"),
-            hoverinfo="skip",
-            **z_kw,
-        )
-    )
-    # A transparent scatter layer on the cell centres: heatmap traces cannot be selected, scatter points can.
-    cells = hm.dropna(subset=["WAPE"])
-    fig_hm.add_trace(
-        go.Scatter(
-            x=cells[col_dim],
-            y=cells[row_dim],
-            mode="markers",
-            marker=dict(size=18, opacity=0),
-            selected=dict(marker=dict(opacity=0)),
-            unselected=dict(marker=dict(opacity=0)),
-            customdata=cells["WAPE"],
-            hovertemplate=f"{row_dim}: %{{y}}<br>{col_dim}: %{{x}}<br>WAPE: %{{customdata:.1f}}%<extra></extra>",
-            showlegend=False,
-        )
-    )
-    fig_hm = _apply_layout(fig_hm, "", height=520 if ds == "favorita" else 380)
-    fig_hm.update_xaxes(type="category", categoryorder="array", categoryarray=col_cats)
-    fig_hm.update_yaxes(type="category", categoryorder="array", categoryarray=row_cats, autorange="reversed")
-    fig_hm.update_layout(showlegend=False, margin=dict(l=16, r=16, t=24, b=16))
+        # Favorita: a few outlier cells reach ~1,500% WAPE, so the colour scale is capped at the 95th percentile
+        z_kw: dict = {}
+        hm_caption = "Click a cell, then wait a moment for the Forecast explorer to open."
+        if ds == "favorita" and hm["WAPE"].notna().any():
+            z_cap = float(np.nanpercentile(hm["WAPE"], 95))
+            z_kw = {"zmin": 0.0, "zmax": z_cap}
+            hm_caption += (
+                f" Colours are capped at the 95th percentile of cell WAPE ({z_cap:.0f}%); darker cells may be higher. "
+                "Hover shows the real value."
+            )
+        st.caption(hm_caption)
 
-    event = st.plotly_chart(
-        fig_hm,
-        width="stretch",
-        on_select="rerun",
-        selection_mode="points",
-        key=f"err_heatmap_{ds}",
-    )
-    pts = []
-    try:
-        pts = list(event.selection.points)  # type: ignore[union-attr]
-    except Exception:
+        fig_hm = go.Figure(
+            go.Heatmap(
+                z=piv.to_numpy(),
+                x=col_cats,
+                y=row_cats,
+                colorscale="Blues_r" if st.session_state.get("dark_mode") else "Blues",
+                colorbar=dict(title="WAPE (%)"),
+                hoverinfo="skip",
+                **z_kw,
+            )
+        )
+        # A transparent scatter layer on the cell centres: heatmap traces cannot be selected, scatter points can.
+        cells = hm.dropna(subset=["WAPE"])
+        fig_hm.add_trace(
+            go.Scatter(
+                x=cells[col_dim],
+                y=cells[row_dim],
+                mode="markers",
+                marker=dict(size=18, opacity=0),
+                selected=dict(marker=dict(opacity=0)),
+                unselected=dict(marker=dict(opacity=0)),
+                customdata=cells["WAPE"],
+                hovertemplate=f"{row_dim}: %{{y}}<br>{col_dim}: %{{x}}<br>WAPE: %{{customdata:.1f}}%<extra></extra>",
+                showlegend=False,
+            )
+        )
+        fig_hm = _apply_layout(fig_hm, "", height=520 if ds == "favorita" else 380)
+        fig_hm.update_xaxes(type="category", categoryorder="array", categoryarray=col_cats)
+        fig_hm.update_yaxes(type="category", categoryorder="array", categoryarray=row_cats, autorange="reversed")
+        fig_hm.update_layout(showlegend=False, margin=dict(l=16, r=16, t=24, b=16))
+
+        event = st.plotly_chart(
+            fig_hm,
+            width="stretch",
+            on_select="rerun",
+            selection_mode="points",
+            key=f"err_heatmap_{ds}", theme=None)
         pts = []
-    if pts:
-        r_val, c_val = str(pts[0].get("y")), str(pts[0].get("x"))
-        in_cell = df[(df[row_dim].astype(str) == r_val) & (df[col_dim].astype(str) == c_val)]
-        if not in_cell.empty:
-            # one series for the cell: the one with the largest total absolute error
-            top_sid = str(in_cell.groupby("series_id", observed=True)["abs_err"].sum().idxmax())
-            st.session_state["pending_series"] = {"dataset": ds, "series_id": top_sid}
-            st.switch_page("app_pages/explorer.py")
+        try:
+            pts = list(event.selection.points)  # type: ignore[union-attr]
+        except Exception:
+            pts = []
+        if pts:
+            r_val, c_val = str(pts[0].get("y")), str(pts[0].get("x"))
+            in_cell = df[(df[row_dim].astype(str) == r_val) & (df[col_dim].astype(str) == c_val)]
+            if not in_cell.empty:
+                # one series for the cell: the one with the largest total absolute error
+                top_sid = str(in_cell.groupby("series_id", observed=True)["abs_err"].sum().idxmax())
+                st.session_state["pending_series"] = {"dataset": ds, "series_id": top_sid}
+                st.switch_page("app_pages/explorer.py")
 
-# Worst 20 series with click-through to Explorer
-st.subheader("Worst 20 series (click Open to inspect in Forecast explorer)")
+# Top 20 series with click-through to Explorer (the main drill-down)
+st.subheader("Top 20 series by absolute error")
+st.caption("Click Open to inspect a series in the Forecast explorer.")
 ser_err = (
     df.groupby("series_id", observed=True, as_index=False)
     .agg(y=("y", "sum"), yhat=("yhat", "sum"), abs_err=("abs_err", "sum"))

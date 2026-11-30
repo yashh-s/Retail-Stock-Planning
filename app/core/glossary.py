@@ -39,6 +39,53 @@ FEATURE_GROUPS = {
     "cat_id": "Static",
 }
 
+# Readable feature names. Each meaning is taken from pipeline/data_prep/features.py (build_features_v1,
+# group_lag, _favorita, _m5); t is the forecast day, and sales features stop at t - 14.
+FEATURE_LABELS = {
+    "lag_14": "Sales 14 days earlier",
+    "lag_21": "Sales 21 days earlier",
+    "lag_28": "Sales 28 days earlier",
+    "lag_35": "Sales 35 days earlier",
+    "lag_364": "Sales one year earlier (same weekday)",
+    "roll_mean_14_28": "Average sales, days t-28 to t-14",
+    "roll_std_14_28": "Sales variability, days t-28 to t-14",
+    "roll_mean_14_90": "Average sales, days t-90 to t-14",
+    "days_since_last_sale": "Days since the last sale (as of t-14)",
+    "last_active_level": "Average of the last 4 selling days (as of t-14)",
+    "dow": "Day of week",
+    "month": "Month",
+    "day_of_month": "Day of month",
+    "onpromotion": "Items on promotion",
+    "is_holiday": "Holiday",
+    "snap": "SNAP day",
+    "sell_price": "Price",
+    "price_chg_4w": "Price change vs 4 weeks earlier",
+    "event_Cultural": "Cultural event",
+    "event_National": "National event",
+    "event_Religious": "Religious event",
+    "event_Sporting": "Sporting event",
+    "store_lag_14": "Whole-store sales 14 days earlier",
+    "cityfam_lag_14": "This family's sales across the city, 14 days earlier",
+    "item_lag_14": "This item's sales across all stores, 14 days earlier",
+    "deptstore_lag_14": "This department's sales in the store, 14 days earlier",
+    "store_nbr": "Store",
+    "family": "Product family",
+    "type": "Store type",
+    "cluster": "Store cluster",
+    "city": "City",
+    "store_id": "Store",
+    "state_id": "State",
+    "item_id": "Item",
+    "dept_id": "Department",
+    "cat_id": "Category",
+}
+
+
+def feature_label(name: str) -> str:
+    """Readable name of a model feature (the raw name if it has no label)."""
+    return FEATURE_LABELS.get(str(name), str(name))
+
+
 GROUP_COLORS = {
     "Recent sales": "#2563EB",
     "Long memory": "#7C3AED",
